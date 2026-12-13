@@ -1,0 +1,9 @@
+[Unit]
+Description=Confirm the lapis update after a local Wayland login
+After=systemd-logind.service greetd.service
+RequiresMountsFor=/var/lib/enzimos-control
+ConditionPathExists=/var/lib/enzimos-control/lapis/update-pending.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/enzimos-lapis/republisher/republish.py confirm

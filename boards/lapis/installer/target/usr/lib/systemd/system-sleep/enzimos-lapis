@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -eu
+case ${1:-} in
+    pre|post|boot) ;;
+    *) exit 0 ;;
+esac
+mode=$(cat /sys/power/mem_sleep)
+printf 'Lapis memory sleep (%s): %s\n' "$1" "$mode"
+grep -Fq '[s2idle]' <<<"$mode"

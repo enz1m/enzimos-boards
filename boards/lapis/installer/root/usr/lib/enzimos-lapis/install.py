@@ -1,0 +1,693 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+"""Install the sealed enzimOS system image into a reviewed Googlebook layout."""
+from contextlib import ExitStack
+from dataclasses import dataclass
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import uuid
+
+from lapis.boot import build_set
+from lapis.common import output, require, run, save_json, sha256
+from lapis.cpio import archive
+from lapis.gpt import read_gpt
+from slot import confirmation_id, publish_tables, read_region, read_tables, slot_state, trial_tables, vm_partition, write_region
+import update_runtime
+from compositors import configure as configure_compositors
+
+HERE = Path(__file__).parent
+STATE = Path("/run/enzimos-lapis")
+MEDIA = Path("/run/enzimos-live/media/enzimos")
+LOWER = Path("/run/enzimos-live/lower")
+KERNEL = "7.3.8-arch1-1"
+KERNEL_HASH = "bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c"
+SYSTEM_HASH = "9c3cf5cb9f9f4c0315a915b48c50398e0e59433080f005412968c029bf723c08"
+OFFLINE_METADATA = {
+    "flatpak/apps.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "flatpak/flathub.flatpakrepo": "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a",
+    "flatpak-enzimos/apps.txt": "75219936e769888d4df7e512a82dba538c6ba7f1c2f22319808dbf9c28712b7a",
+    "flatpak-enzimos/enzimos.flatpakrepo": "d9628aee0aaca7826c9410719b1d72daefe9d55ffc9a813c831b7ff7979c89ff",
+}
+MAPPER = "enzimos-crypt"
+STORAGE_WRITE_STARTED = "ENZIMOS_INSTALL_STORAGE_STATE write-started"
+SLOT_A = ("boot_a", "init_boot_a", "vendor_boot_a", "vbmeta_a")
+MIB = 1024**2
+LINUX_DATA = "0fc63daf-8483-4772-8e79-3d69d8477de4"
+ANDROID_VBMETA = "88434509-d9d1-487d-b82c-15ef964cbd4b"
+CHROMEOS_RWFW = "cab6e88e-abf3-4102-a07a-d4bb9be3c1d3"
+EFI_SYSTEM = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+REQUIRED_TYPES = {
+    **{f"{role}_{slot}": LINUX_DATA for slot in ("a", "b")
+       for role in ("boot", "init_boot", "vendor_boot", "recovery", "ota_recovery")},
+    **{f"vbmeta_{slot}": ANDROID_VBMETA for slot in ("a", "b")},
+    **{name: LINUX_DATA for name in
+       ("misc", "metadata", "super", "userdata", "KERN-A", "KERN-B", "KERN-C", "ROOT-B", "ROOT-C")},
+    "RWFW-A": CHROMEOS_RWFW,
+    "RWFW-B": CHROMEOS_RWFW,
+    "EFI-SYSTEM": EFI_SYSTEM,
+}
+# Room for the pinned kernel, empty generic ramdisk, and the 31 MiB initramfs
+# budget, with page padding and the AVB hash footer.
+BOOT_MIN_BYTES = {"boot": 18 * MIB, "init_boot": MIB, "vendor_boot": 32 * MIB, "vbmeta": 64 * 1024}
+PROBE_ERRORS = (OSError, RuntimeError, subprocess.SubprocessError, UnicodeError)
+SUBVOLUMES = {
+    "enzimos-root": "/",
+    "enzimos-home": "/home",
+    "enzimos-control": "/var/lib/enzimos-control",
+    "enzimos-authority": "/etc/pacman.d/gnupg",
+    "enzimos-swap": "/swap",
+}
+BOOT_PACKAGES = (
+    "linux", "linux-lts", "linux-firmware*", "intel-ucode", "amd-ucode",
+    "mkinitcpio*", "cryptsetup", "device-mapper", "systemd*", "kmod", "glibc",
+    "util-linux*", "btrfs-progs", "kbd", "busybox", "zstd", "sof-firmware",
+    "enzimos-native-policy", "enzimos-rust-packages", "enzimos-system-backend",
+    "enzimos-rust-installer", "enzimos-update-client", "enzimos-rust-updates",
+    "enzimos-desktop-runtime", "enzimos-recovery-env",
+    "enzimos-native-policy-v2", "enzimos-rust-packages-v2",
+    "enzimos-desktop-runtime-v2", "enzimos-recovery-env-v2",
+)
+
+
+def line(message):
+    print(f"==> {message}", flush=True)
+
+
+def identity(path):
+    return (path / "diskseq").read_text().strip()
+
+
+def board():
+    dmi = Path("/sys/class/dmi/id")
+    require((dmi / "sys_vendor").read_text().strip() == "Google" and
+            (dmi / "product_name").read_text().strip() == "Lapis" and
+            not Path("/sys/firmware/efi").exists(),
+            "This installer requires Googlebook lapis with depthcharge")
+
+
+def live():
+    require(os.geteuid() == 0 and os.uname().release == KERNEL and
+            output(["findmnt", "-n", "-o", "FSTYPE", "--mountpoint", "/"]) == "overlay" and
+            output(["findmnt", "-n", "-o", "FSTYPE", "--mountpoint", LOWER]) == "squashfs",
+            "Boot the lapis installer USB first")
+
+
+@dataclass(frozen=True)
+class Target:
+    path: Path
+    seq: str
+    size: int
+    gpt: object
+
+    @property
+    def parts(self):
+        return {part["name"]: part for part in self.gpt.partitions()}
+
+    def review(self):
+        return {"disk": str(self.path), "seq": self.seq,
+                "gpt_sha256": hashlib.sha256(self.gpt.primary + self.gpt.secondary).hexdigest()}
+
+
+def inspect(path, candidates=None):
+    require(re.fullmatch(r"/dev/nvme[0-9]+n[0-9]+", str(path)) and
+            not path.is_symlink() and stat.S_ISBLK(path.stat().st_mode),
+            "Expected an internal NVMe namespace")
+    node = Path("/sys/class/block") / path.name
+    seq = identity(node)
+    require((node / "removable").read_text().strip() == "0" and
+            (node / "ro").read_text().strip() == "0" and
+            output(["blockdev", "--getss", path]) == "512",
+            "Expected a writable non-removable 512-byte-sector disk")
+    size = int(output(["blockdev", "--getsize64", path]))
+    with path.open("rb") as stream:
+        gpt = read_gpt(stream, size)
+    target = Target(path, seq, size, gpt)
+    line(f"Observed Googlebook disk {path}: " + json.dumps(
+        {"disk_bytes": size, "partitions": gpt.partitions()}, ensure_ascii=True))
+    parts = target.parts
+    for name, guid in REQUIRED_TYPES.items():
+        require(name in parts, f"Missing partition {name}")
+        require(parts[name]["type_guid"] == guid, f"Unexpected type GUID for {name}")
+    if candidates is not None:
+        candidates.append(path)
+    validate_layout(parts)
+    medium = output(["findmnt", "-n", "-o", "SOURCE", "--mountpoint", MEDIA.parent])
+    require(str(path) not in output(["lsblk", "-snro", "PATH", medium]).splitlines(),
+            "The live installation medium cannot be the target")
+    require(not output(["lsblk", "-nro", "MOUNTPOINTS", path]), "The target has mounted volumes")
+    require(not any(list(p.joinpath("holders").iterdir()) for p in node.iterdir()
+                    if (p / "partition").is_file()) and not list((node / "holders").iterdir()),
+            "The target has active storage holders")
+
+    require(identity(node) == seq, "Disk changed during discovery")
+    return target
+
+
+def validate_layout(parts):
+    for slot in ("a", "b"):
+        partition = vm_partition(parts, slot)
+        require(partition["type_guid"] == LINUX_DATA, f"Unexpected type GUID for {partition['name']}")
+        for role, minimum in BOOT_MIN_BYTES.items():
+            name = f"{role}_{slot}"
+            size = parts[name]["size"]
+            require(size >= minimum, f"Partition {name} is smaller than {minimum // 1024} KiB")
+            require(size % 4096 == 0, f"Partition {name} size is not a multiple of 4096 bytes")
+    require(parts["userdata"]["size"] >= 64 * 1024**3, "userdata smaller than 64 GiB")
+    for name in ("vbmeta_a", "vbmeta_b"):
+        line(f"Factory {name}: " + json.dumps(slot_state(parts[name]["attributes"])))
+
+
+def publish_probe(path, report):
+    # Stage in a private directory so the service's restrictive umask can stay in effect.
+    with tempfile.TemporaryDirectory(dir=STATE) as directory:
+        staged = Path(directory) / path.name
+        save_json(staged, report, mode=0o644)
+        staged.chmod(0o644)
+        staged.replace(path)
+
+
+def discover():
+    accepted, candidates, failures = [], [], []
+    for path in sorted(Path("/dev").glob("nvme*n*")):
+        if re.fullmatch(r"nvme[0-9]+n[0-9]+", path.name):
+            try:
+                accepted.append(inspect(path, candidates))
+            except PROBE_ERRORS as error:
+                message = f"{path}: {error}"
+                print(message, file=sys.stderr)
+                failures.append(message)
+    require(len(candidates) <= 1, "Multiple Googlebook factory disks found: " +
+            ", ".join(map(str, candidates)))
+    require(accepted, "; ".join(failures) or "No internal NVMe namespace found")
+    return accepted[0]
+
+
+def probe():
+    reviewed = STATE / "target.json"
+    refusal = STATE / "refusal.json"
+    reviewed.unlink(missing_ok=True)
+    refusal.unlink(missing_ok=True)
+    try:
+        live()
+        board()
+        publish_probe(reviewed, discover().review())
+    except PROBE_ERRORS as error:
+        print(f"Googlebook installation unavailable: {error}", file=sys.stderr)
+        publish_probe(refusal, {"reason": str(error)})
+
+
+def answers():
+    fields = {
+        "PARTITION_MODE", "PARTITION_PLAN", "DISK", "DISK_SEQUENCE", "ERASE_CONFIRM",
+        "HOSTNAME", "USER", "FULLNAME", "ENCRYPT", "VERIFY_MEDIA", "TIMEZONE", "LOCALE",
+        "KEYMAP", "XKB_LAYOUT", "FINISH", "PASSWORD", "PASSPHRASE",
+    }
+    raw = sys.stdin.buffer.read(8193)
+    require(0 < len(raw) <= 8192 and raw.endswith(b"\n"), "Invalid installer answers length")
+    settings = {}
+    try:
+        entries = raw.decode().split("\n")[:-1]
+    except UnicodeDecodeError:
+        raise RuntimeError("Installer answers must be UTF-8") from None
+    for number, entry in enumerate(entries, 1):
+        name, sep, body = entry.partition("=")
+        key = name.removeprefix("ENZIMOS_")
+        require(sep and name.startswith("ENZIMOS_") and key in fields,
+                f"Unknown or malformed installer answer on line {number}")
+        require(key not in settings, f"Duplicate installer answer ENZIMOS_{key}")
+        require(all(ord(c) >= 32 and ord(c) != 127 for c in body),
+                f"ENZIMOS_{key} contains a control character")
+        settings[key] = body
+    missing = fields - settings.keys()
+    require(not missing, "Missing installer answers: " + ", ".join(sorted(missing)))
+    require(settings["PARTITION_MODE"] == "lapis", "ENZIMOS_PARTITION_MODE must be lapis")
+    require(not settings["PARTITION_PLAN"], "ENZIMOS_PARTITION_PLAN must be empty")
+    require(settings["ERASE_CONFIRM"] == "yes", "ENZIMOS_ERASE_CONFIRM must be yes")
+    require(settings["ENCRYPT"] == "yes", "ENZIMOS_ENCRYPT must be yes for Googlebook LUKS2")
+    require(settings["VERIFY_MEDIA"] in {"yes", "no"}, "ENZIMOS_VERIFY_MEDIA must be yes or no")
+    require(settings["FINISH"] == "reboot", "ENZIMOS_FINISH must be reboot")
+    require(re.fullmatch(r"/dev/nvme[0-9]+n[0-9]+", settings["DISK"]), "Invalid ENZIMOS_DISK")
+    require(re.fullmatch(r"[1-9][0-9]*", settings["DISK_SEQUENCE"]), "Invalid ENZIMOS_DISK_SEQUENCE")
+    for key, pattern in {
+        "USER": r"[a-z_][a-z0-9_-]{0,31}",
+        "HOSTNAME": r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?",
+        "LOCALE": r"[a-z]{2,3}_[A-Z]{2}\.UTF-8",
+        "KEYMAP": r"[a-zA-Z0-9_-]{1,32}",
+        "XKB_LAYOUT": r"[a-z0-9_]{1,16}",
+        "TIMEZONE": r"[a-zA-Z0-9_+-]+(?:/[a-zA-Z0-9_+-]+)*",
+    }.items():
+        require(re.fullmatch(pattern, settings[key]), f"Invalid ENZIMOS_{key}")
+    require(settings["USER"] not in {"root", "greeter", "nobody", "enzimos-live"},
+            "ENZIMOS_USER is reserved")
+    require(0 < len(settings["FULLNAME"].encode()) <= 256, "Invalid ENZIMOS_FULLNAME length")
+    require(":" not in settings["FULLNAME"], "ENZIMOS_FULLNAME cannot contain a colon")
+    require(0 < len(settings["PASSWORD"].encode()) <= 511, "Invalid ENZIMOS_PASSWORD length")
+    require(0 < len(settings["PASSPHRASE"].encode()) <= 1000, "Invalid ENZIMOS_PASSPHRASE length")
+    require((Path("/usr/share/zoneinfo") / settings["TIMEZONE"]).is_file(), "Unknown ENZIMOS_TIMEZONE")
+    return settings
+
+
+def part_identity(target):
+    part = target.parts["userdata"]
+    path = Path(f"{target.path}p{part['index']}")
+    node = Path("/sys/class/block") / path.name
+    require(Path("/dev/disk/by-partuuid", part["partuuid"]).resolve() == path and
+            node.resolve().parent.name == target.path.name and
+            int((node / "partition").read_text()) == part["index"] and
+            int((node / "start").read_text()) == part["start_lba"] and
+            int(output(["blockdev", "--getsize64", path])) == part["size"],
+            "The kernel userdata partition differs from the reviewed GPT")
+    return path
+
+
+def boot_regions(target, fd):
+    pending = []
+    for name in SLOT_A:
+        part = target.parts[name]
+        pending.append((name, part["start_lba"] * 512, part["size"]))
+    pending += [
+        ("gpt-backup", target.size - len(target.gpt.secondary), len(target.gpt.secondary)),
+        ("gpt-primary", 0, len(target.gpt.primary)),
+        ("misc", target.parts["misc"]["start_lba"] * 512, 512),
+    ]
+    baseline = {name: (offset, read_region(fd, offset, size)) for name, offset, size in pending}
+    require(baseline["misc"][1][:32].split(b"\0", 1)[0] in (b"", b"boot-recovery"),
+            "Unexpected Googlebook misc boot command")
+    return baseline
+
+
+def mkdir_parents(path):
+    if not path.exists():
+        mkdir_parents(path.parent)
+        path.mkdir(mode=0o755)
+        path.chmod(0o755)
+
+
+def restore_link(path, destination):
+    mkdir_parents(path.parent)
+    path.unlink(missing_ok=True)
+    path.symlink_to(destination)
+
+
+def put(root, relative, body, mode=0o644):
+    path = root / relative
+    mkdir_parents(path.parent)
+    if isinstance(body, bytes):
+        path.write_bytes(body)
+    else:
+        path.write_text(body)
+    path.chmod(mode)
+
+
+def mount(cleanup, root, source, *args):
+    mkdir_parents(root)
+    run(["mount", *args, source, root])
+    cleanup.callback(run, ["umount", root])
+
+
+def populate(cleanup, root, mapped, filesystem, luks, settings):
+    line("installing the offline package set")
+    run(["mount", "-t", "btrfs", "-o", "subvolid=5", mapped, root])
+    try:
+        for name in SUBVOLUMES:
+            run(["btrfs", "subvolume", "create", root / name])
+            if name in ("enzimos-control", "enzimos-authority"):
+                (root / name).chmod(0o700)
+    finally:
+        run(["umount", root])
+    for name, relative in SUBVOLUMES.items():
+        dest = root / relative.lstrip("/")
+        mount(cleanup, dest, mapped, "-t", "btrfs", "-o", f"subvol={name},compress=zstd:1,noatime")
+    run(["rsync", "-aHAX", "--numeric-ids", "--one-file-system", f"{LOWER}/", f"{root}/"])
+    for directory in ("var/lib/enzimos-control", "etc/pacman.d/gnupg"):
+        (root / directory).chmod(0o700)
+    for name in ("dev", "proc", "sys"):
+        mount(cleanup, root / name, Path("/") / name, "--bind")
+    mount(cleanup, root / "run", "tmpfs", "-t", "tmpfs", "-o", "mode=0755,nosuid,nodev")
+    configure_target(root, filesystem, luks, settings)
+
+
+def chroot(root, *args, **kwargs):
+    run(["chroot", root, *args], **kwargs)
+
+
+def configure_target(root, filesystem, luks, settings):
+    line("setting up the desktop")
+    shutil.copytree(HERE / "target", root, dirs_exist_ok=True)
+    runtime = root / "usr/lib/enzimos-lapis"
+    shutil.copytree(HERE / "licenses", root / "usr/share/licenses/enzimos-googlebook", dirs_exist_ok=True)
+    mkdir_parents(runtime / "lapis")
+    for name in ("slot.py", "confirm-slot.py", "lapis/__init__.py", "lapis/common.py", "lapis/gpt.py"):
+        shutil.copyfile(HERE / name, runtime / name)
+    (root / "usr/lib/enzimos-lapis/boot-package-hold.sh").chmod(0o755)
+    (root / "usr/lib/enzimos-lapis/check-first-boot.sh").chmod(0o755)
+    (root / "usr/lib/systemd/system-sleep/enzimos-lapis").chmod(0o755)
+    fstab = "".join(f"UUID={filesystem} {dest} btrfs subvol={name},compress=zstd:1,noatime 0 0\n"
+                    for name, dest in SUBVOLUMES.items())
+    put(root, "etc/fstab", fstab + "/swap/swapfile none swap defaults 0 0\n")
+    put(root, "etc/enzimos/storage.json", json.dumps({
+        "filesystem_uuid": filesystem,
+        "root_subvol": "enzimos-root",
+        "home_subvol": "enzimos-home",
+        "authority_subvol": "enzimos-authority",
+        "control_subvol": "enzimos-control",
+    }) + "\n")
+    # PAM carries these settings into the user's compositor as well as the greeter.
+    environment = root / "etc/environment"
+    with environment.open("a") as stream:
+        stream.write("\nAQ_NO_MODIFIERS=1\nAQ_NO_ATOMIC=1\n")
+    environment.chmod(0o644)
+    run([sys.executable, HERE / "desktop-launcher-policy.py", root])
+    crypttab = f"{MAPPER} UUID={luks} none luks,x-initrd.attach\n"
+    put(root, "etc/crypttab", crypttab, 0o600)
+    put(root, "etc/crypttab.initramfs", crypttab, 0o600)
+    put(root, "etc/plymouth/plymouthd.conf", "[Daemon]\nTheme=enzimos\nShowDelay=0\n")
+    configure_compositors(root)
+    put(root, "etc/hostname", settings["HOSTNAME"] + "\n")
+    put(root, "etc/locale.conf", f"LANG={settings['LOCALE']}\n")
+    put(root, "etc/vconsole.conf", f"KEYMAP={settings['KEYMAP']}\n")
+    put(root, "etc/locale.gen", f"{settings['LOCALE']} UTF-8\n")
+    put(root, "etc/X11/xorg.conf.d/00-keyboard.conf",
+        'Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n'
+        f'    Option "XkbLayout" "{settings["XKB_LAYOUT"]}"\nEndSection\n')
+    restore_link(root / "etc/localtime", f"/usr/share/zoneinfo/{settings['TIMEZONE']}")
+    restore_link(root / "etc/resolv.conf", "/run/systemd/resolve/stub-resolv.conf")
+    chroot(root, "locale-gen")
+    try:
+        chroot(root, "pacman-key", "--init")
+        chroot(root, "pacman-key", "--populate", "archlinux", "enzimos")
+    finally:
+        chroot(root, "gpgconf", "--homedir", "/etc/pacman.d/gnupg", "--kill", "all")
+    user = settings["USER"]
+    chroot(root, "useradd", "-m", "-u", "1000", "-U", "-G", "wheel",
+           "-s", "/bin/bash", "-c", settings["FULLNAME"], "--", user)
+    chroot(root, "chpasswd", input=(user + ":" + settings.pop("PASSWORD") + "\n").encode())
+    chroot(root, "passwd", "-l", "root")
+    chroot(root, "btrfs", "filesystem", "mkswapfile", "--size", "1024m", "/swap/swapfile")
+    for name, dest in (("root", "/"), ("home", "/home")):
+        chroot(root, "snapper", "--no-dbus", "-c", name, "create-config", dest)
+    for name in ("greetd.service", "systemd-resolved.service", "NetworkManager.service",
+                 "bluetooth.service", "enzimos-lapis-confirm-slot.timer",
+                 "enzimos-lapis-sleep-check.service"):
+        chroot(root, "systemctl", "--root=/", "enable", name)
+    chroot(root, "systemctl", "--root=/", "set-default", "graphical.target")
+    chroot(root, "systemctl", "--root=/", "--global", "enable",
+           "enzimos-activity.service", "enzui-center.service")
+    # The stock first-boot recovery login needs its own EFI recovery publisher.
+    for name in ("20-enzimos-recovery.conf", "30-enzimos-recovery-login.conf"):
+        restore_link(root / "etc/systemd/system/greetd.service.d" / name, "/dev/null")
+    for name in ("enzimos-archive-enroll.service",
+                 "enzimos-recovery-image.service", "enzimos-recovery-env-publish.service",
+                 "enzimos-recovery-session-state.service", "enzimos-recovery-mode.service",
+                 "enzimos-generation-retention.service", "enzimos-generation-retention.timer",
+                 "enzimos-rolling-confirm.service", "systemd-boot-update.service"):
+        restore_link(root / "etc/systemd/system" / name, "/dev/null")
+    if not update_runtime.install(HERE, root, put, chroot):
+        restore_link(root / "etc/systemd/system/enzimos-live-adopt-lock.service", "/dev/null")
+        configure_update_hold(root)
+    copy_network(root)
+
+
+def copy_network(root):
+    dest = root / "etc/NetworkManager/system-connections"
+    mkdir_parents(dest.parent)
+    dest.mkdir(mode=0o700, exist_ok=True)
+    for base in (Path("/etc/NetworkManager/system-connections"),
+                 Path("/run/NetworkManager/system-connections")):
+        for path in base.glob("*.nmconnection"):
+            info = path.lstat()
+            if stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_mode & 0o077 == 0:
+                target = dest / path.name
+                if not target.is_symlink():
+                    shutil.copy2(path, target)
+
+
+def configure_update_hold(root):
+    conf = root / "etc/pacman.conf"
+    config = conf.read_text()
+    require(config.count("[options]\n") == 1, "Unexpected pacman configuration")
+    conf.write_text(config.replace("[options]\n", "[options]\nIgnorePkg = " +
+                                   " ".join(BOOT_PACKAGES) + "\n", 1))
+    triggers = "".join(f"Target = {name}\n" for name in BOOT_PACKAGES)
+    put(root, "etc/pacman.d/hooks/00-enzimos-lapis-hold.hook",
+        "[Trigger]\nOperation = Install\nOperation = Upgrade\nOperation = Remove\n"
+        "Type = Package\n" + triggers +
+        "\n[Trigger]\nOperation = Install\nOperation = Upgrade\nOperation = Remove\n"
+        "Type = Path\nTarget = boot/*\nTarget = usr/lib/modules/*\n"
+        "\n[Action]\nDescription = Googlebook boot packages are held\nWhen = PreTransaction\n"
+        "Exec = /usr/lib/enzimos-lapis/boot-package-hold.sh\nAbortOnFail\n")
+    note = (root / "usr/lib/enzimos-lapis/boot-hold.txt").read_text()
+    put(root, "etc/motd.d/60-enzimos-lapis", note)
+    put(root, "etc/xdg/autostart/enzimos-lapis-update-notice.desktop",
+        "[Desktop Entry]\nType=Application\nName=Googlebook update notice\n"
+        "Exec=notify-send --app-name=enzimOS \"Googlebook boot packages are held\" "
+        "\"Kernel and native updates need a qualified lapis boot publisher.\"\n")
+
+
+def stage_apps(cleanup, root):
+    line("installing apps")
+    media = root / "run/enzimos-offline"
+    mount(cleanup, media, MEDIA, "--bind")
+    for remote, dirname in [
+        ("flathub", "flatpak"),
+        ("enzimos", "flatpak-enzimos"),
+    ]:
+        source = f"/run/enzimos-offline/{dirname}"
+        apps = (MEDIA / dirname / "apps.txt").read_text().splitlines()
+        require(all(re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_-]+)+", app)
+                                   for app in apps), "Unexpected offline app identifiers")
+        chroot(root, "flatpak", "remote-add", "--system", "--if-not-exists", "--from",
+               "--no-authenticator-install", remote, f"{source}/{remote}.flatpakrepo")
+        if remote == "flathub":
+            chroot(root, "flatpak", "remote-modify", "--system",
+                   "--collection-id=org.flathub.Stable", remote)
+        if apps:
+            chroot(root, "flatpak", "install", "--system", "--noninteractive",
+                   "--sideload-repo", f"{source}/repo", remote,
+                   *(f"app/{app}/x86_64/stable" for app in apps))
+    # Install only the graphics extensions this medium carries; the set follows the build.
+    mirrors = MEDIA / "flatpak-enzimos/repo/refs/mirrors/org.flathub.Stable"
+    extensions = [ref for ref in (
+        *(f"runtime/org.freedesktop.Platform.GL.default/x86_64/{branch}"
+          for branch in ("25.08", "25.08-extra", "26.08", "26.08-extra")),
+        *(f"runtime/org.freedesktop.Platform.VAAPI.Intel/x86_64/{branch}"
+          for branch in ("25.08", "26.08")),
+    ) if (mirrors / ref).is_file()]
+    if extensions:
+        chroot(root, "flatpak", "install", "--system", "--noninteractive", "--no-related", "--no-deps",
+               "--sideload-repo", "/run/enzimos-offline/flatpak-enzimos/repo", "flathub", *extensions)
+
+
+def early_microcode(root):
+    fields = dict(tuple(part.strip() for part in row.split(":", 1))
+                  for row in Path("/proc/cpuinfo").read_text().split("\n\n", 1)[0].splitlines()
+                  if ":" in row)
+    if fields.get("vendor_id") != "GenuineIntel":
+        return b""
+    name = "-".join(f"{int(fields[key]):02x}" for key in ("cpu family", "model", "stepping"))
+    microcode = root / "usr/lib/firmware/intel-ucode" / name
+    if not microcode.is_file():
+        return b""
+    return archive({"kernel": (0o40755, b""), "kernel/x86": (0o40755, b""),
+                    "kernel/x86/microcode": (0o40755, b""),
+                    "kernel/x86/microcode/GenuineIntel.bin": (0o100644, microcode.read_bytes())})
+
+
+def prepare_boot(root, target, luks, baseline, scratch):
+    line("installing the boot loader")
+    kernel = root / f"usr/lib/modules/{KERNEL}/vmlinuz"
+    require(sha256(kernel) == KERNEL_HASH, "The installed kernel differs from the qualified kernel")
+    initrd = root / "boot/initramfs-linux.img"
+    compressed = root / "boot/.initramfs-lapis.zst"
+    shutil.copyfile(kernel, root / "boot/vmlinuz-linux")
+    chroot(root, "mkinitcpio", "-k", KERNEL, "-c", "/usr/lib/enzimos-lapis/mkinitcpio.conf",
+           "-g", "/boot/.initramfs-lapis.zst")
+    # Apply early microcode for this CPU before the compressed root archive.
+    with initrd.open("wb") as stream, compressed.open("rb") as source:
+        stream.write(early_microcode(root))
+        shutil.copyfileobj(source, stream)
+    compressed.unlink()
+    require(initrd.stat().st_size <= 31 * 1024**2, "Initramfs exceeds the factory vendor_boot budget")
+    cmdline = (
+        f"enzimos.lapis-slot-a={luks} root=/dev/mapper/{MAPPER} rootfstype=btrfs "
+        "rootflags=subvol=enzimos-root rw rd.systemd.gpt_auto=no systemd.gpt_auto=no "
+        "modprobe.blacklist=xe,snd_sof_pci_intel_ptl snd_intel_dspcfg.dsp_driver=3 "
+        "snd_intel_sdw_acpi.sdw_link_mask=0xF mem_sleep_default=s2idle console=tty0 panic=30 "
+        "quiet splash plymouth.ignore-serial-consoles loglevel=0 rd.systemd.show_status=false "
+        "systemd.show_status=false rd.udev.log_level=0 udev.log_level=0 vt.global_cursor_default=0"
+    )
+    put(root, "etc/kernel/cmdline", cmdline + "\n")
+    control = root / "var/lib/enzimos-control/lapis"
+    control.mkdir(mode=0o700)
+    backup = control / "factory-boot"
+    backup.mkdir(mode=0o700)
+    for name, (_, body) in baseline.items():
+        (backup / name).write_bytes(body)
+    candidate = control / "slot-a"
+    build_set(kernel, initrd, cmdline, candidate, HERE / "vendor", installed=True,
+              sizes={name: target.parts[name]["size"] for name in SLOT_A},
+              kernel_sha256=KERNEL_HASH)
+    primary, secondary = trial_tables(target.gpt, target.parts)
+    update = {name: (candidate / (name + ".img")).read_bytes() for name in SLOT_A}
+    update.update({"gpt-primary": primary, "gpt-backup": secondary,
+                   "misc": bytes(32) + baseline["misc"][1][32:]})
+    fixture = scratch / "loader-fixture.img"
+    with fixture.open("xb") as stream:
+        stream.truncate(target.size)
+        for name, body in update.items():
+            stream.seek(baseline[name][0])
+            stream.write(body)
+    with fixture.open("rb") as stream:
+        staged = read_gpt(stream, target.size)
+    save_json(control / "trial.json", {"luks": luks, "gpt": confirmation_id(staged),
+                                       "userdata": target.parts["userdata"]["partuuid"]})
+    result = subprocess.run([HERE / "load_android_test", "-b", "1", fixture],
+                            cwd=scratch, capture_output=True, text=True)
+    (control / "loader.log").write_text(result.stdout + result.stderr)
+    require(result.returncode == 0 and "vb2api_load_kernel() returned 0" in result.stdout,
+            "The depthcharge loader refused the installed boot set")
+    # Copy the validated sizes and hashes alongside the key and previous boot regions.
+    save_json(control / "target.json", target.review())
+    line("depthcharge accepted the installed boot set")
+    return update
+
+
+def publish_boot(fd, target, baseline, update):
+    require(identity(Path("/sys/class/block") / target.path.name) == target.seq,
+            "Install disk was replaced")
+    for name, (offset, previous) in baseline.items():
+        require(read_region(fd, offset, len(previous)) == previous, f"Original {name} changed")
+    changed = []
+    try:
+        # Publish the boot set and clear the recovery command before switching priority.
+        for name in (*SLOT_A, "misc"):
+            offset, previous = baseline[name]
+            body = update[name]
+            require(len(previous) == len(body), f"Invalid publication length for {name}")
+            changed.append(name)
+            write_region(fd, offset, body)
+            require(read_region(fd, offset, len(body)) == body, f"{name} read-back failed")
+        publish_tables(fd, target.gpt, update["gpt-primary"], update["gpt-backup"])
+    except BaseException:
+        # Never roll back the verified images if a GPT copy may still select them.
+        gpt = read_tables(fd, target.size)
+        require(gpt.primary == target.gpt.primary and gpt.secondary == target.gpt.secondary,
+                "GPT rollback could not be verified; leaving the validated slot A boot set in place")
+        for name in reversed(changed):
+            try:
+                offset, previous = baseline[name]
+                write_region(fd, offset, previous)
+                require(read_region(fd, offset, len(previous)) == previous,
+                        "restored boot data differs")
+            except (OSError, RuntimeError) as error:
+                print(f"Could not restore {name}: {error}", file=sys.stderr)
+        raise
+
+
+def cleanup_scratch(scratch):
+    # A busy target may remain mounted after an error. Never traverse it.
+    for name in ("loader-fixture.img", "loaded-ramdisk.img"):
+        (scratch / name).unlink(missing_ok=True)
+    (scratch / "target").rmdir()
+    scratch.rmdir()
+
+
+def require_fresh_attempt():
+    if (STATE / "storage-write-started").exists():
+        print(STORAGE_WRITE_STARTED, flush=True)
+        raise RuntimeError("The previous installation attempt may have changed the disk")
+
+
+def mark_storage_write_started():
+    with (STATE / "storage-write-started").open("x"):
+        pass
+    print(STORAGE_WRITE_STARTED, flush=True)
+
+
+def install():
+    live()
+    board()
+    require_fresh_attempt()
+    settings = answers()
+    reviewed = json.loads((STATE / "target.json").read_text())
+    require(settings["DISK"] == reviewed["disk"], "ENZIMOS_DISK differs from the reviewed Googlebook")
+    require(settings["DISK_SEQUENCE"] == reviewed["seq"],
+            "ENZIMOS_DISK_SEQUENCE differs from the reviewed Googlebook")
+    target = discover()
+    require(target.review() == reviewed, "The factory layout changed after review")
+    require(not (Path("/dev/mapper") / MAPPER).exists(), "The root mapper already exists")
+    if settings["VERIFY_MEDIA"] == "yes":
+        require(sha256(MEDIA / "live.sfs") == SYSTEM_HASH, "Offline system image checksum differs")
+    for path, digest in OFFLINE_METADATA.items():
+        require(sha256(MEDIA / path) == digest, f"Offline application metadata differs: {path}")
+    username = settings["USER"]
+    with (LOWER / "etc/passwd").open() as stream:
+        require(not any(row.split(":")[0] == username for row in stream),
+                "The account name is reserved by the system image")
+    userdata = part_identity(target)
+    with ExitStack() as cleanup:
+        fd = os.open(target.path, os.O_RDWR | os.O_SYNC | os.O_NOFOLLOW)
+        cleanup.callback(os.close, fd)
+        require(os.fstat(fd).st_rdev == target.path.stat().st_rdev and discover().review() == reviewed,
+                "The opened NVMe target changed")
+        baseline = boot_regions(target, fd)
+        with ExitStack() as storage:
+            scratch = Path(tempfile.mkdtemp(dir=STATE))
+            root = scratch / "target"
+            root.mkdir()
+            storage.callback(cleanup_scratch, scratch)
+            luks = str(uuid.uuid4())
+            line("creating the enzimOS layout")
+            secret = settings.pop("PASSPHRASE").encode()
+            mark_storage_write_started()
+            run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--uuid", luks,
+                 "--label", "enzimOS", "--pbkdf", "argon2id", "--pbkdf-memory", "524288",
+                 "--iter-time", "2000", "--key-file", "-", userdata], input=secret)
+            run(["cryptsetup", "open", "--key-file", "-", userdata, MAPPER], input=secret)
+            del secret
+            storage.callback(run, ["cryptsetup", "close", MAPPER])
+            mapped = Path("/dev/mapper", MAPPER)
+            run(["mkfs.btrfs", "-f", "-L", "enzimOS", mapped])
+            filesystem = output(["blkid", "-s", "UUID", "-o", "value", mapped])
+            populate(storage, root, mapped, filesystem, luks, settings)
+            stage_apps(storage, root)
+            update = prepare_boot(root, target, luks, baseline, scratch)
+            os.sync()
+        publish_boot(fd, target, baseline, update)
+        os.sync()
+    print("ENZIMOS_INSTALL_PASS Googlebook slot A verified", flush=True)
+
+
+def main():
+    os.umask(0o077)
+    STATE.mkdir(mode=0o755, exist_ok=True)
+    STATE.chmod(0o755)
+    if sys.argv[1:] == ["--probe"]:
+        probe()
+    elif len(sys.argv) == 1:
+        with (STATE / "install.lock").open("a") as lock:
+            # Keep one inode for every attempt so concurrent callers contend on the same lock.
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RuntimeError("Another Googlebook installation is running") from None
+            install()
+    else:
+        raise RuntimeError("Unknown installer invocation")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"Googlebook installation stopped: {error}", file=sys.stderr)
+        sys.exit(1)

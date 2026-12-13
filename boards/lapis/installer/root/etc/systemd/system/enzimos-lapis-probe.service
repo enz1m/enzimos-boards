@@ -1,0 +1,8 @@
+[Unit]
+Description=Validate the Googlebook installation target
+After=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/lib/enzimos-lapis/install.py --probe

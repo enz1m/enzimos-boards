@@ -1,0 +1,10 @@
+[Unit]
+Description=Confirm the enzimOS Googlebook boot slot after a local desktop login
+After=systemd-logind.service greetd.service
+RequiresMountsFor=/var/lib/enzimos-control
+ConditionPathExists=/var/lib/enzimos-control/lapis/trial.json
+ConditionPathExists=!/var/lib/enzimos-control/lapis/confirmed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/enzimos-lapis/confirm-slot.py

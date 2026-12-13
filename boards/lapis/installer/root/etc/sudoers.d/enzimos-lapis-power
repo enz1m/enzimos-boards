@@ -1,0 +1,1 @@
+enzimos-live ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block reboot, /usr/bin/systemctl --no-block poweroff

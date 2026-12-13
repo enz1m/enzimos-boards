@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+board=${1:?Supply a board name}
+[[ $board =~ ^[a-z0-9][a-z0-9_-]*$ && -d boards/$board ]]
+git ls-files -z -- "boards/$board/*.sh" | xargs -0 -r -n1 bash -n
+cd "boards/$board"
+python3 -m compileall -q -x "/(vendor|build|keys)/" .
+for suite in tools/tests migration; do
+    if [[ -d $suite ]]; then
+        python3 -m unittest discover -s "$suite" -v
+    fi
+done

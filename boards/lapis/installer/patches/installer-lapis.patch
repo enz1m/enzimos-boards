@@ -1,0 +1,443 @@
+diff --git a/assets/locales/de.ftl b/assets/locales/de.ftl
+index 649fd21..4fae047 100644
+--- a/assets/locales/de.ftl
++++ b/assets/locales/de.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Wird ausgeschaltet …
+ app-turning-on-63fd4d = Wird eingeschaltet …
+ app-address-56ef8f = Adresse
+ app-connect-with-7305bf = Verbinden mit
++app-erase-googlebook-os-install = Googlebook OS löschen und installieren
++app-googlebook-disk-unavailable = Googlebook-Datenträger nicht verfügbar
++app-the-installation-target-could-not-be-verified = Der Zieldatenträger konnte nicht überprüft werden.
++app-replace-googlebook-os = Googlebook OS ersetzen
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS verwendet die interne userdata-Partition. Ihre Dateien und Googlebook OS werden gelöscht.
++app-disk-encryption-is-required = Datenträgerverschlüsselung ist erforderlich
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Geben Sie diese LUKS2-Passphrase bei jedem Start des Googlebooks ein.
++app-googlebook-os-will-be-erased = Googlebook OS wird gelöscht
++app-no-supported-googlebook-factory-disk-found = Kein unterstützter Googlebook-Datenträger mit Werkslayout gefunden.
+ app-time-zone-region-africa = Afrika
+ app-time-zone-region-america = Amerika
+ app-time-zone-region-antarctica = Antarktis
+diff --git a/assets/locales/en-US.ftl b/assets/locales/en-US.ftl
+index c392bba..992bb11 100644
+--- a/assets/locales/en-US.ftl
++++ b/assets/locales/en-US.ftl
+@@ -265,6 +265,15 @@ app-turning-off-c62412 = Turning off…
+ app-turning-on-63fd4d = Turning on…
+ app-address-56ef8f = Address
+ app-connect-with-7305bf = Connect with
++app-erase-googlebook-os-install = Erase Googlebook OS & Install
++app-googlebook-disk-unavailable = Googlebook disk unavailable
++app-the-installation-target-could-not-be-verified = The installation target could not be verified.
++app-replace-googlebook-os = Replace Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS uses the internal userdata partition. Your files and Googlebook OS will be erased.
++app-disk-encryption-is-required = Disk encryption is required
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Enter this LUKS2 passphrase whenever the Googlebook starts.
++app-googlebook-os-will-be-erased = Googlebook OS will be erased
++app-no-supported-googlebook-factory-disk-found = No supported Googlebook factory disk found.
+ app-time-zone-region-africa = Africa
+ app-time-zone-region-america = America
+ app-time-zone-region-antarctica = Antarctica
+diff --git a/assets/locales/es.ftl b/assets/locales/es.ftl
+index c123334..1edcdfb 100644
+--- a/assets/locales/es.ftl
++++ b/assets/locales/es.ftl
+@@ -264,6 +264,15 @@ app-turning-off-c62412 = Desactivando…
+ app-turning-on-63fd4d = Activando…
+ app-address-56ef8f = Dirección
+ app-connect-with-7305bf = Conectar con
++app-erase-googlebook-os-install = Borrar Googlebook OS e Instalar
++app-googlebook-disk-unavailable = Disco de Googlebook no disponible
++app-the-installation-target-could-not-be-verified = No se pudo verificar el destino de instalación.
++app-replace-googlebook-os = Reemplazar Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS usa la partición interna userdata. Se borrarán tus archivos y Googlebook OS.
++app-disk-encryption-is-required = El cifrado del disco es obligatorio
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Introduce esta frase de contraseña LUKS2 cada vez que arranque el Googlebook.
++app-googlebook-os-will-be-erased = Se borrará Googlebook OS
++app-no-supported-googlebook-factory-disk-found = No se encontró un disco de fábrica de Googlebook compatible.
+ app-time-zone-region-africa = África
+ app-time-zone-region-america = América
+ app-time-zone-region-antarctica = Antártida
+diff --git a/assets/locales/fr.ftl b/assets/locales/fr.ftl
+index d2c56c9..b9b360a 100644
+--- a/assets/locales/fr.ftl
++++ b/assets/locales/fr.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Désactivation…
+ app-turning-on-63fd4d = Activation…
+ app-address-56ef8f = Adresse
+ app-connect-with-7305bf = Se connecter avec
++app-erase-googlebook-os-install = Effacer Googlebook OS et installer
++app-googlebook-disk-unavailable = Disque Googlebook indisponible
++app-the-installation-target-could-not-be-verified = Impossible de vérifier le disque de destination.
++app-replace-googlebook-os = Remplacer Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS utilise la partition interne userdata. Vos fichiers et Googlebook OS seront effacés.
++app-disk-encryption-is-required = Le chiffrement du disque est obligatoire
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Saisissez cette phrase secrète LUKS2 à chaque démarrage du Googlebook.
++app-googlebook-os-will-be-erased = Googlebook OS sera effacé
++app-no-supported-googlebook-factory-disk-found = Aucun disque d’origine Googlebook pris en charge n’a été trouvé.
+ app-time-zone-region-africa = Afrique
+ app-time-zone-region-america = Amérique
+ app-time-zone-region-antarctica = Antarctique
+diff --git a/assets/locales/hu.ftl b/assets/locales/hu.ftl
+index 8d8d6b2..710b821 100644
+--- a/assets/locales/hu.ftl
++++ b/assets/locales/hu.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Kikapcsolás…
+ app-turning-on-63fd4d = Bekapcsolás…
+ app-address-56ef8f = Cím
+ app-connect-with-7305bf = Csatlakozás ezzel
++app-erase-googlebook-os-install = A Googlebook OS Törlése és Telepítés
++app-googlebook-disk-unavailable = A Googlebook lemeze nem érhető el
++app-the-installation-target-could-not-be-verified = Nem sikerült ellenőrizni a telepítés céllemezét.
++app-replace-googlebook-os = A Googlebook OS cseréje
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = Az enzimOS a belső userdata partíciót használja. A fájljai és a Googlebook OS törlődnek.
++app-disk-encryption-is-required = A lemez titkosítása kötelező
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = A Googlebook minden indításakor adja meg ezt a LUKS2-jelmondatot.
++app-googlebook-os-will-be-erased = A Googlebook OS törlődik
++app-no-supported-googlebook-factory-disk-found = Nem található támogatott gyári Googlebook-lemez.
+ app-time-zone-region-africa = Afrika
+ app-time-zone-region-america = Amerika
+ app-time-zone-region-antarctica = Antarktisz
+diff --git a/assets/locales/it.ftl b/assets/locales/it.ftl
+index 5309347..f84e39c 100644
+--- a/assets/locales/it.ftl
++++ b/assets/locales/it.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Disattivazione…
+ app-turning-on-63fd4d = Attivazione…
+ app-address-56ef8f = Indirizzo
+ app-connect-with-7305bf = Connetti con
++app-erase-googlebook-os-install = Cancella Googlebook OS e Installa
++app-googlebook-disk-unavailable = Disco Googlebook non disponibile
++app-the-installation-target-could-not-be-verified = Impossibile verificare il disco di destinazione.
++app-replace-googlebook-os = Sostituisci Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS usa la partizione interna userdata. I tuoi file e Googlebook OS verranno cancellati.
++app-disk-encryption-is-required = La cifratura del disco è obbligatoria
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Inserisci questa passphrase LUKS2 a ogni avvio del Googlebook.
++app-googlebook-os-will-be-erased = Googlebook OS verrà cancellato
++app-no-supported-googlebook-factory-disk-found = Nessun disco di fabbrica Googlebook compatibile trovato.
+ app-time-zone-region-africa = Africa
+ app-time-zone-region-america = America
+ app-time-zone-region-antarctica = Antartide
+diff --git a/assets/locales/nl.ftl b/assets/locales/nl.ftl
+index 4223e2c..e7b11e3 100644
+--- a/assets/locales/nl.ftl
++++ b/assets/locales/nl.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Uitschakelen…
+ app-turning-on-63fd4d = Inschakelen…
+ app-address-56ef8f = Adres
+ app-connect-with-7305bf = Verbinden met
++app-erase-googlebook-os-install = Googlebook OS Wissen en Installeren
++app-googlebook-disk-unavailable = Googlebook-schijf niet beschikbaar
++app-the-installation-target-could-not-be-verified = De doelschijf kon niet worden gecontroleerd.
++app-replace-googlebook-os = Googlebook OS vervangen
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS gebruikt de interne userdata-partitie. Uw bestanden en Googlebook OS worden gewist.
++app-disk-encryption-is-required = Schijfversleuteling is vereist
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Voer deze LUKS2-wachtwoordzin in telkens als de Googlebook opstart.
++app-googlebook-os-will-be-erased = Googlebook OS wordt gewist
++app-no-supported-googlebook-factory-disk-found = Geen ondersteunde Googlebook-schijf met fabrieksindeling gevonden.
+ app-time-zone-region-africa = Afrika
+ app-time-zone-region-america = Amerika
+ app-time-zone-region-antarctica = Antarctica
+diff --git a/assets/locales/pl.ftl b/assets/locales/pl.ftl
+index f9dba16..94f35f9 100644
+--- a/assets/locales/pl.ftl
++++ b/assets/locales/pl.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Wyłączanie…
+ app-turning-on-63fd4d = Włączanie…
+ app-address-56ef8f = Adres
+ app-connect-with-7305bf = Połącz za pomocą
++app-erase-googlebook-os-install = Wymaż Googlebook OS i Zainstaluj
++app-googlebook-disk-unavailable = Dysk Googlebook jest niedostępny
++app-the-installation-target-could-not-be-verified = Nie udało się zweryfikować dysku docelowego.
++app-replace-googlebook-os = Zastąp Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS używa wewnętrznej partycji userdata. Twoje pliki i Googlebook OS zostaną usunięte.
++app-disk-encryption-is-required = Szyfrowanie dysku jest wymagane
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Wpisuj to hasło LUKS2 przy każdym uruchomieniu Googlebooka.
++app-googlebook-os-will-be-erased = Googlebook OS zostanie usunięty
++app-no-supported-googlebook-factory-disk-found = Nie znaleziono obsługiwanego fabrycznego dysku Googlebooka.
+ app-time-zone-region-africa = Afryka
+ app-time-zone-region-america = Ameryka
+ app-time-zone-region-antarctica = Antarktyda
+diff --git a/assets/locales/pt.ftl b/assets/locales/pt.ftl
+index cf478e1..1e0a664 100644
+--- a/assets/locales/pt.ftl
++++ b/assets/locales/pt.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Desativando…
+ app-turning-on-63fd4d = Ativando…
+ app-address-56ef8f = Endereço
+ app-connect-with-7305bf = Conectar com
++app-erase-googlebook-os-install = Apagar Googlebook OS e Instalar
++app-googlebook-disk-unavailable = Disco do Googlebook indisponível
++app-the-installation-target-could-not-be-verified = Não foi possível verificar o disco de destino.
++app-replace-googlebook-os = Substituir o Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = O enzimOS usa a partição interna userdata. Seus arquivos e o Googlebook OS serão apagados.
++app-disk-encryption-is-required = A criptografia do disco é obrigatória
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Digite esta frase secreta LUKS2 sempre que o Googlebook iniciar.
++app-googlebook-os-will-be-erased = O Googlebook OS será apagado
++app-no-supported-googlebook-factory-disk-found = Nenhum disco de fábrica compatível com o Googlebook foi encontrado.
+ app-time-zone-region-africa = África
+ app-time-zone-region-america = América
+ app-time-zone-region-antarctica = Antártida
+diff --git a/assets/locales/sv.ftl b/assets/locales/sv.ftl
+index e528597..442163c 100644
+--- a/assets/locales/sv.ftl
++++ b/assets/locales/sv.ftl
+@@ -261,6 +261,15 @@ app-turning-off-c62412 = Stänger av…
+ app-turning-on-63fd4d = Slår på…
+ app-address-56ef8f = Adress
+ app-connect-with-7305bf = Anslut med
++app-erase-googlebook-os-install = Radera Googlebook OS och Installera
++app-googlebook-disk-unavailable = Googlebook-disken är inte tillgänglig
++app-the-installation-target-could-not-be-verified = Det gick inte att verifiera installationsdisken.
++app-replace-googlebook-os = Ersätt Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS använder den interna userdata-partitionen. Dina filer och Googlebook OS raderas.
++app-disk-encryption-is-required = Diskkryptering krävs
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Ange den här LUKS2-lösenfrasen varje gång din Googlebook startar.
++app-googlebook-os-will-be-erased = Googlebook OS raderas
++app-no-supported-googlebook-factory-disk-found = Ingen Googlebook-disk med fabriksindelning som stöds hittades.
+ app-time-zone-region-africa = Afrika
+ app-time-zone-region-america = Amerika
+ app-time-zone-region-antarctica = Antarktis
+diff --git a/src/i18n.rs b/src/i18n.rs
+index 9210484..78a9778 100644
+--- a/src/i18n.rs
++++ b/src/i18n.rs
+@@ -374,6 +374,15 @@ const MESSAGES: &[(&str, &str)] = &[
+     ("Turning on…", "app-turning-on-63fd4d"),
+     ("Address", "app-address-56ef8f"),
+     ("Connect with", "app-connect-with-7305bf"),
++    ("Erase Googlebook OS & Install", "app-erase-googlebook-os-install"),
++    ("Googlebook disk unavailable", "app-googlebook-disk-unavailable"),
++    ("The installation target could not be verified.", "app-the-installation-target-could-not-be-verified"),
++    ("Replace Googlebook OS", "app-replace-googlebook-os"),
++    ("enzimOS uses the internal userdata partition. Your files and Googlebook OS will be erased.", "app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased"),
++    ("Disk encryption is required", "app-disk-encryption-is-required"),
++    ("Enter this LUKS2 passphrase whenever the Googlebook starts.", "app-enter-this-luks2-passphrase-whenever-the-googlebook-starts"),
++    ("Googlebook OS will be erased", "app-googlebook-os-will-be-erased"),
++    ("No supported Googlebook factory disk found.", "app-no-supported-googlebook-factory-disk-found"),
+     ("Africa", "app-time-zone-region-africa"),
+     ("America", "app-time-zone-region-america"),
+     ("Antarctica", "app-time-zone-region-antarctica"),
+diff --git a/src/main.rs b/src/main.rs
+index ce352a7..fde3436 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -338,7 +338,8 @@ impl Installer {
+                 stage_started: std::time::Instant::now(),
+                 install_fraction: 0.0,
+                 encrypt: true,
+-                secure_boot_available: system::shim_secure_boot_available(demo),
++                secure_boot_available: !system::lapis_mode()
++                    && system::shim_secure_boot_available(demo),
+                 secure_boot: false,
+                 recovery_key: Secret::default(),
+                 recovery_key_saved: false,
+@@ -480,9 +481,11 @@ impl Installer {
+     }
+ 
+     pub(crate) fn alongside_available(&self) -> bool {
+-        self.disk
+-            .and_then(|i| self.disks.get(i))
+-            .is_some_and(|disk| disk.large_enough() && !disk.has_no_partition_table)
++        !system::lapis_mode()
++            && self
++                .disk
++                .and_then(|i| self.disks.get(i))
++                .is_some_and(|disk| disk.large_enough() && !disk.has_no_partition_table)
+     }
+ 
+     pub(crate) fn blocker(&self) -> Option<&'static str> {
+@@ -503,8 +506,10 @@ impl Installer {
+         match step {
+             Step::Network if self.network_busy => Some("Please wait for the connection check."),
+             Step::Disk => match self.disk.map(|i| &self.disks[i]) {
++                None if system::lapis_mode() => Some("No supported Googlebook factory disk found."),
+                 None => Some("Choose the disk to install on."),
+                 Some(d) if !d.large_enough() => Some("That disk is too small."),
++                _ if system::lapis_mode() => None,
+                 _ if self.disk_mode.is_none() => Some("Choose how to use this disk."),
+                 _ if self.disk_mode == Some(true) && self.partition_choice.is_none() => {
+                     Some("Choose space for enzimOS, or use another disk.")
+@@ -815,6 +820,9 @@ impl Installer {
+                 }
+             }
+             Message::Encrypt(on) => {
++                if system::lapis_mode() {
++                    return Task::none();
++                }
+                 self.encrypt = on;
+                 if !on {
+                     self.secure_boot = false;
+diff --git a/src/system.rs b/src/system.rs
+index b3b5dbe..9bcfbdc 100644
+--- a/src/system.rs
++++ b/src/system.rs
+@@ -102,6 +102,27 @@ pub(crate) fn human_size(bytes: u64) -> String {
+     }
+ }
+ 
++/// The lapis live service selects one validated internal target on this medium.
++pub(crate) fn lapis_mode() -> bool {
++    std::env::var_os("ENZIMOS_LAPIS_INSTALLER").as_deref() == Some(std::ffi::OsStr::new("1"))
++}
++
++pub(crate) fn lapis_refusal() -> Option<String> {
++    let report = std::fs::read("/run/enzimos-lapis/refusal.json").ok()?;
++    let refusal: serde_json::Value = serde_json::from_slice(&report).ok()?;
++    Some(refusal["reason"].as_str()?.to_owned())
++}
++
++fn lapis_disk() -> Option<(String, u64)> {
++    let path = "/run/enzimos-lapis/target.json";
++    let content = std::fs::read(path).ok()?;
++    let target: serde_json::Value = serde_json::from_slice(&content).ok()?;
++    Some((
++        target["disk"].as_str()?.to_owned(),
++        target["seq"].as_str()?.parse().ok()?,
++    ))
++}
++
+ /// Idle, writable whole disks outside the installation medium.
+ pub(crate) fn disks(demo: bool) -> Vec<Disk> {
+     let found = if demo {
+@@ -135,6 +156,17 @@ pub(crate) fn disks(demo: bool) -> Vec<Disk> {
+             },
+         ];
+     }
++    if lapis_mode() && !demo {
++        let target = lapis_disk();
++        return found
++            .into_iter()
++            .filter(|disk| {
++                target.as_ref().is_some_and(|(path, sequence)| {
++                    &disk.path == path && &disk.sequence == sequence
++                })
++            })
++            .collect();
++    }
+     found
+ }
+ 
+@@ -538,7 +570,9 @@ impl Plan {
+         let lines = vec![
+             format!(
+                 "ENZIMOS_PARTITION_MODE={}",
+-                if self.partition_plan.is_empty() {
++                if lapis_mode() {
++                    "lapis"
++                } else if self.partition_plan.is_empty() {
+                     "erase"
+                 } else {
+                     "alongside"
+diff --git a/src/view.rs b/src/view.rs
+index 9ae580d..ffabdae 100644
+--- a/src/view.rs
++++ b/src/view.rs
+@@ -208,7 +208,9 @@ fn next_button(app: &Installer) -> Option<Element<'_, Message>> {
+         ),
+         Step::Review => (
+             Message::Install,
+-            if app.partition_choice.is_some() {
++            if system::lapis_mode() {
++                app.tr("Erase Googlebook OS & Install")
++            } else if app.partition_choice.is_some() {
+                 app.tr("Install Alongside")
+             } else {
+                 app.tr("Erase Disk & Install")
+diff --git a/src/view/forms.rs b/src/view/forms.rs
+index d1f4447..6a5deb2 100644
+--- a/src/view/forms.rs
++++ b/src/view/forms.rs
+@@ -126,12 +126,18 @@ pub(super) fn list<'a>(
+ 
+ pub(super) fn disk(app: &Installer) -> Element<'_, Message> {
+     let rows: Vec<Element<'_, Message>> = if app.disks.is_empty() {
+-        vec![
++        let row = if crate::system::lapis_mode() {
++            enz_preferences_row(app.tr("Googlebook disk unavailable")).subtitle(
++                crate::system::lapis_refusal().unwrap_or_else(|| {
++                    app.tr("The installation target could not be verified.")
++                        .to_owned()
++                }),
++            )
++        } else {
+             enz_preferences_row(app.tr("No disks found"))
+                 .subtitle(app.tr("Connect an installation disk, then refresh."))
+-                .icon("shield-alert")
+-                .into_element(),
+-        ]
++        };
++        vec![row.subtitle_wrap(true).icon("shield-alert").into_element()]
+     } else {
+         app.disks
+             .iter()
+@@ -167,6 +173,14 @@ pub(super) fn disk(app: &Installer) -> Element<'_, Message> {
+             .into_element(),
+     ]
+     .spacing(20.0);
++    if system::lapis_mode() {
++        return page.push(
++            enz_banner(app.tr("Replace Googlebook OS"))
++                .body(app.tr("enzimOS uses the internal userdata partition. Your files and Googlebook OS will be erased."))
++                .tone(BannerTone::Warning)
++                .into_element(),
++        ).into();
++    }
+     if let Some(d) = app.disk.map(|i| &app.disks[i]).filter(|d| d.large_enough()) {
+         let alongside_available = app.alongside_available();
+         let option = |alongside: bool, icon, title: &str, detail: &str| -> Element<'_, Message> {
+@@ -339,8 +353,12 @@ pub(super) fn disk(app: &Installer) -> Element<'_, Message> {
+ 
+ pub(super) fn encryption(app: &Installer) -> Element<'_, Message> {
+     let passphrase = app.revealed.contains(&"passphrase");
+-    let mut encryption = column![
+-        enz_preferences_row(app.tr("Encrypt enzimOS"))
++    let mut encryption = if system::lapis_mode() {
++        column![enz_preferences_row(app.tr("Disk encryption is required"))
++            .subtitle(app.tr("Enter this LUKS2 passphrase whenever the Googlebook starts."))
++            .icon("lock").into_element()]
++    } else {
++        column![enz_preferences_row(app.tr("Encrypt enzimOS"))
+             .subtitle(app.tr("Your files stay private if the computer is lost or stolen. You type the passphrase each time it starts."))
+             .icon("lock")
+             .control(enzui_widgets::switch::switch(app.encrypt, Message::Encrypt)
+@@ -348,7 +366,7 @@ pub(super) fn encryption(app: &Installer) -> Element<'_, Message> {
+                 .label(app.tr("Encrypt enzimOS")))
+             .into_element()
+     ]
+-    .spacing(18.0);
++    }.spacing(18.0);
+     if app.encrypt {
+         let mismatch = (!app.passphrase_confirm.is_empty()
+             && app.passphrase != app.passphrase_confirm)
+diff --git a/src/view/frame.rs b/src/view/frame.rs
+index 19652fd..61fa376 100644
+--- a/src/view/frame.rs
++++ b/src/view/frame.rs
+@@ -266,16 +266,21 @@ fn actions(app: &Installer) -> Option<Element<'_, Message>> {
+     let mut bar = row![].spacing(12.0).align_y(Alignment::Center);
+     let erase = app.step == Step::Review && app.partition_choice.is_none();
+     if erase && app.blocker().is_none() {
+-        let disk = app.disk.map_or_else(
+-            || app.tr("The disk").into(),
+-            |i| app.disk_title(&app.disks[i]),
+-        );
++        let warning = if system::lapis_mode() {
++            app.tr("Googlebook OS will be erased").to_owned()
++        } else {
++            let disk = app.disk.map_or_else(
++                || app.tr("The disk").into(),
++                |i| app.disk_title(&app.disks[i]),
++            );
++            app.trf("Everything on {0} will be erased", &[&disk])
++        };
+         bar = bar.push(
+             row![
+                 enz_icon("triangle-alert")
+                     .size(16.0)
+                     .tint_theme_tone(IconTone::Danger),
+-                enz_text(app.trf("Everything on {0} will be erased", &[&disk]))
++                enz_text(warning)
+                     .size(TextSize::Callout)
+                     .tone(TextTone::Danger)
+                     .width(Length::Fill)

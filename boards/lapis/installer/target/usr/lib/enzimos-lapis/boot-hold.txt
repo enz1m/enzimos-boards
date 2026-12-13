@@ -1,0 +1,4 @@
+Googlebook boot packages are held.
+Kernel, initramfs and native update transactions are paused until the update
+service can publish and validate a signed depthcharge boot set. Flatpak apps
+can update separately. Use the lapis USB to diagnose boot or recover files.

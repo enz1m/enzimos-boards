@@ -1,0 +1,17 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/enzimos-backend/enzimos-system-backend
+Target = usr/lib/enzimos-native/enzimos-policy
+Target = usr/lib/enzimos-native/enzimos-live-gate
+Target = usr/lib/enzimos-native/enzimos-rolling-transaction
+Target = usr/lib/enzui/bin/enzui-settings
+Target = usr/bin/enzui-settings
+
+[Action]
+Description = Verify the staged board runtime package set
+When = PreTransaction
+Exec = /usr/lib/enzimos-lapis/migration/admission.py admit
+AbortOnFail

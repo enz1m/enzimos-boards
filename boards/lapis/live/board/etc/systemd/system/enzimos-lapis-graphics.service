@@ -1,0 +1,15 @@
+[Unit]
+Description=Prepare the lapis display before starting the installer
+After=systemd-udev-trigger.service
+Before=enzimos-live-select.service enzimos-installer-ui.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=100
+# Reloading Xe removes the framebuffer Plymouth draws on, and Plymouth can
+# crash when it is told to quit after losing its display. It shows nothing
+# after the reload, so end it first and keep its last frame on screen.
+ExecStartPre=-/usr/bin/plymouth quit --retain-splash
+ExecStart=/usr/bin/python3 /usr/lib/enzimos-lapis/prepare-graphics.py
+ExecStartPost=-/usr/bin/modprobe snd_sof_pci_intel_ptl

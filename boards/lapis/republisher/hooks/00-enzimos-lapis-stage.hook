@@ -1,0 +1,49 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = boot/*
+Target = usr/lib/modules/*
+Target = usr/lib/firmware/*
+Target = usr/lib/initcpio/*
+Target = usr/lib/kernel/*
+Target = usr/lib/enzimos-lapis/*
+Target = usr/lib/plymouth/*
+Target = usr/share/plymouth/*
+Target = usr/lib/systemd/system/plymouth-*.service.d/*
+Target = usr/bin/mkinitcpio
+Target = usr/bin/plymouth*
+Target = usr/bin/cryptsetup
+Target = etc/crypttab*
+Target = etc/modprobe.d/*
+Target = etc/mkinitcpio*
+Target = etc/plymouth/*
+Target = etc/vconsole.conf
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = linux
+Target = linux-firmware*
+Target = mkinitcpio*
+Target = systemd*
+Target = cryptsetup
+Target = device-mapper
+Target = plymouth*
+Target = glibc
+Target = util-linux*
+Target = btrfs-progs
+Target = kmod
+Target = kbd
+Target = busybox
+Target = intel-ucode
+Target = zstd
+
+[Action]
+Description = Verify the detached lapis update root
+When = PreTransaction
+Exec = /usr/lib/enzimos-lapis/republisher/stage.py pre
+AbortOnFail

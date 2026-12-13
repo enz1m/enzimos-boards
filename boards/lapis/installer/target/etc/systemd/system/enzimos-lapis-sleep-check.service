@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify the selected lapis memory sleep mode
+ConditionPathExists=/sys/power/mem_sleep
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/systemd/system-sleep/enzimos-lapis boot
+
+[Install]
+WantedBy=multi-user.target

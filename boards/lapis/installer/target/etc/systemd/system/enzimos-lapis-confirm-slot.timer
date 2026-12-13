@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a successful enzimOS Googlebook desktop boot
+ConditionPathExists=!/var/lib/enzimos-control/lapis/confirmed
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

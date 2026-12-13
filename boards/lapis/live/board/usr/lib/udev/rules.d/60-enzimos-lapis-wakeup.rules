@@ -1,0 +1,2 @@
+ACTION=="add|bind", SUBSYSTEM=="platform", KERNEL=="GOOG0004:*", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0xe448", ATTR{subsystem_vendor}=="0x1043", ATTR{subsystem_device}=="0x15e4", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"

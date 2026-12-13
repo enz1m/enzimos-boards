@@ -1,0 +1,30 @@
+name: Check board sources
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned board tools
+        run: |
+          git clone https://github.com/wendelltron/setup-cachyos-on-asus-googlebook-14-2026-unofficial.git vendor/lapis-toolkit
+          git -C vendor/lapis-toolkit checkout --detach 6171ccbefdb3de800a04c323b52758677ba041c1
+      - name: Build the host loader
+        run: |
+          python3 vendor/lapis-toolkit/tools/fetch_sources.py
+          python3 vendor/lapis-toolkit/tools/build_loader.py
+          test -x vendor/lapis-toolkit/build/load_android_test
+      - name: Check sources and overlay assembly
+        env:
+          PYTHONPATH: ${{ github.workspace }}/vendor/lapis-toolkit
+        run: |
+          tools/check-board lapis
+      - name: Check installer patch against the pinned source
+        run: |
+          git clone https://github.com/enz1m/installer.git vendor/installer
+          git -C vendor/installer checkout --detach 410e858b53e668f1fa220b0cb106654b215cebb4
+          git -C vendor/installer apply --check --unidiff-zero "$PWD/boards/lapis/installer/patches/installer-lapis.patch"
