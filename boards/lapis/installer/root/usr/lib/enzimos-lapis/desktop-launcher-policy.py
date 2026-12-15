@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 
-LAUNCHER = "usr/share/enzui/scripts/start-shell-platform"
+LAUNCHER = "usr/share/enzimos-desktop/scripts/start-shell-platform"
 ENVIRONMENT = "    clean = {key: os.environ[key] for key in SESSION_ENVIRONMENT if key in os.environ}\n"
 LEGACY = '    clean.update(AQ_NO_MODIFIERS="1", AQ_NO_ATOMIC="1")\n'
 POLICY = '    clean.update(AQ_NO_MODIFIERS="1", AQ_NO_ATOMIC="1", ENZUI_SLEEP_KEEP_INTERNAL_SCANOUT="1")\n'

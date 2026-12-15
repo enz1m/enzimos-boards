@@ -8,7 +8,7 @@ BINARIES = {
     "enzimos-policy": "usr/lib/enzimos-native/enzimos-policy",
     "enzimos-live-gate": "usr/lib/enzimos-native/enzimos-live-gate",
     "enzimos-rolling-transaction": "usr/lib/enzimos-native/enzimos-rolling-transaction",
-    "enzimos-settings": "usr/lib/enzui/bin/enzimos-settings",
+    "enzimos-settings": "usr/lib/enzimos-desktop/bin/enzimos-settings",
 }
 PUBLISHER = ("build.py", "republish.py", "slots.py", "stage.py")
 HOOKS = ("00-enzimos-lapis-stage.hook", "zz-enzimos-lapis-stage.hook")

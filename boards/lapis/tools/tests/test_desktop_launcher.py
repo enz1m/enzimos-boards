@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY = ROOT / "installer/root/usr/lib/enzimos-lapis/desktop-launcher-policy.py"
-LAUNCHER = "usr/share/enzui/scripts/start-shell-platform"
+LAUNCHER = "usr/share/enzimos-desktop/scripts/start-shell-platform"
 PRISTINE = "    clean = {key: os.environ[key] for key in SESSION_ENVIRONMENT if key in os.environ}\n"
 LEGACY = '    clean.update(AQ_NO_MODIFIERS="1", AQ_NO_ATOMIC="1")\n'
 
