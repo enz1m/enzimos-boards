@@ -344,7 +344,7 @@ def configure_target(root, filesystem, luks, settings):
     line("setting up the desktop")
     shutil.copytree(HERE / "target", root, dirs_exist_ok=True)
     runtime = root / "usr/lib/enzimos-lapis"
-    shutil.copytree(HERE / "licenses", root / "usr/share/licenses/enzimos-googlebook", dirs_exist_ok=True)
+    shutil.copytree(HERE / "licenses", root / "usr/share/licenses/enzimos-lapis", dirs_exist_ok=True)
     mkdir_parents(runtime / "lapis")
     for name in ("slot.py", "confirm-slot.py", "lapis/__init__.py", "lapis/common.py", "lapis/gpt.py"):
         shutil.copyfile(HERE / name, runtime / name)

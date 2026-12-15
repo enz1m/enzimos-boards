@@ -81,7 +81,7 @@ def add_installer(files, add, installer_ui, kit, work, updates):
     for name in ("mkbootimg/mkbootimg.py", "mkbootimg/gki/generate_gki_certificate.py", "avb/avbtool.py"):
         add(kit / "vendor" / name, f"{runtime}/vendor/{name}")
     add(kit / "build/load_android_test", f"{runtime}/load_android_test", 0o100755)
-    add(ROOT.parents[1] / "LICENSE", f"{runtime}/licenses/enzimos-googlebook.txt")
+    add(ROOT.parents[1] / "LICENSE", f"{runtime}/licenses/enzimos-lapis.txt")
     add(ROOT.parents[1] / "LICENSE.lapis-toolkit", f"{runtime}/licenses/lapis-adaptations.txt")
     add(kit / "LICENSE", f"{runtime}/licenses/lapis-toolkit.txt")
     add(kit / "tools/LICENSE.chromium", f"{runtime}/licenses/vboot.txt")
