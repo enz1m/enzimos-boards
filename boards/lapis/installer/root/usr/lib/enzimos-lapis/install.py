@@ -457,16 +457,18 @@ def stage_apps(cleanup, root):
     line("installing apps")
     media = root / "run/enzimos-offline"
     mount(cleanup, media, MEDIA, "--bind")
-    for remote, dirname in [
-        ("flathub", "flatpak"),
-        ("enzimos", "flatpak-enzimos"),
+    # The pinned stock medium predates the enzim remote name and keeps the
+    # descriptor's earlier file name; switch it when the stock pin moves.
+    for remote, dirname, descriptor in [
+        ("flathub", "flatpak", "flathub.flatpakrepo"),
+        ("enzim", "flatpak-enzimos", "enzimos.flatpakrepo"),
     ]:
         source = f"/run/enzimos-offline/{dirname}"
         apps = (MEDIA / dirname / "apps.txt").read_text().splitlines()
         require(all(re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_-]+)+", app)
                                    for app in apps), "Unexpected offline app identifiers")
         chroot(root, "flatpak", "remote-add", "--system", "--if-not-exists", "--from",
-               "--no-authenticator-install", remote, f"{source}/{remote}.flatpakrepo")
+               "--no-authenticator-install", remote, f"{source}/{descriptor}")
         if remote == "flathub":
             chroot(root, "flatpak", "remote-modify", "--system",
                    "--collection-id=org.flathub.Stable", remote)
