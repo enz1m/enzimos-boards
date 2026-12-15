@@ -16,9 +16,9 @@ import sys
 
 SOURCE = "enzimos-lapis"
 PACKAGES = {
-    "enzimos-desktop-runtime-v2",
-    "enzimos-native-policy-v2",
-    "enzimos-rust-packages-v2",
+    "enzimos-desktop-runtime",
+    "enzimos-native-policy",
+    "enzimos-native-runtime",
     "enzimos-system-backend",
 }
 CAPABILITY = "provides = enzimos-lapis-runtime-abi=1"

@@ -63,30 +63,25 @@ class BuildTests(unittest.TestCase):
 
     def test_backend_follows_the_board_set(self):
         body = ("pkgname = enzimos-system-backend\npkgver = 0.1.0-227\n"
-                "provides = enzimos-backend-prototype=0.1.0-227\n"
-                "depend = enzimos-native-policy=0.1.0-227\ndepend = enzimos-rust-packages=0.2.1-59\n"
+                "depend = enzimos-native-policy=0.1.0-227\ndepend = enzimos-native-runtime=0.2.1-59\n"
                 "depend = polkit\n")
         lines = build.rewrite(body, build.BACKEND, "0.1.0-227", self.versions).splitlines()
         self.assertIn("pkgver = 0.1.0-227.1", lines)
-        self.assertIn("provides = enzimos-backend-prototype=0.1.0-227.1", lines)
         self.assertIn("depend = enzimos-native-policy=0.1.0-227.1", lines)
-        self.assertIn("depend = enzimos-rust-packages=0.2.1-59.1", lines)
+        self.assertIn("depend = enzimos-native-runtime=0.2.1-59.1", lines)
         self.assertIn("depend = polkit", lines)
         self.assertIn("provides = enzimos-lapis-runtime-abi=1", lines)
 
     def test_policy_requires_the_board_desktop(self):
-        body = ("pkgver = 0.1.0-227\nprovides = enzimos-native-policy=0.1.0-227\n"
-                "depend = enzimos-rust-packages=0.2.1-59\n")
+        body = ("pkgver = 0.1.0-227\n"
+                "depend = enzimos-native-runtime=0.2.1-59\n")
         lines = build.rewrite(body, build.POLICY, "0.1.0-227", self.versions).splitlines()
-        self.assertIn("depend = enzimos-rust-packages=0.2.1-59.1", lines)
-        self.assertIn("depend = enzimos-desktop-runtime-v2=0.1.0-60.1", lines)
+        self.assertIn("depend = enzimos-native-runtime=0.2.1-59.1", lines)
+        self.assertIn("depend = enzimos-desktop-runtime=0.1.0-60.1", lines)
 
     def test_refuses_an_unexpected_source(self):
         with self.assertRaisesRegex(ValueError, "unexpected version"):
             build.rewrite("pkgver = 0.1.0-59\n", build.DESKTOP, "0.1.0-60", self.versions)
-        with self.assertRaisesRegex(ValueError, "provides"):
-            build.rewrite("pkgver = 0.1.0-60\nprovides = enzui-desktop=0.1.0-59\n",
-                          build.DESKTOP, "0.1.0-60", self.versions)
 
 
 if __name__ == "__main__":

@@ -21,9 +21,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "installer/root/usr/lib/enzimos-lapis"))
 import compositors  # noqa: E402
 
-DESKTOP = "enzimos-desktop-runtime-v2"
-RUST = "enzimos-rust-packages-v2"
-POLICY = "enzimos-native-policy-v2"
+DESKTOP = "enzimos-desktop-runtime"
+RUST = "enzimos-native-runtime"
+POLICY = "enzimos-native-policy"
 BACKEND = "enzimos-system-backend"
 FILES = {
     DESKTOP: {"enzui-settings": "usr/lib/enzui/bin/enzui-settings"},
@@ -36,8 +36,6 @@ FILES = {
     BACKEND: {},
 }
 ARCH = {DESKTOP: "x86_64", RUST: "x86_64", POLICY: "any", BACKEND: "any"}
-PROVIDES = {DESKTOP: ("enzui-desktop", "enzimos-desktop-runtime"), RUST: ("enzimos-rust-packages",),
-            POLICY: ("enzimos-native-policy",), BACKEND: ("enzimos-backend-prototype",)}
 CAPABILITY = "enzimos-lapis-runtime-abi=1"
 
 
@@ -77,13 +75,8 @@ def rewrite(body, package, old, versions):
             if value != old:
                 raise ValueError(f"{package} has an unexpected version")
             line = f"pkgver = {versions[package][1]}"
-        elif key == "provides" and value.split("=")[0] in PROVIDES[package]:
-            name = value.split("=")[0]
-            if value != f"{name}={old}":
-                raise ValueError(f"{package} provides {value}")
-            line = f"provides = {name}={versions[package][1]}"
         elif key == "depend":
-            for dependency, (shared, board) in (("enzimos-rust-packages", versions[RUST]),
+            for dependency, (shared, board) in (("enzimos-native-runtime", versions[RUST]),
                                                 ("enzimos-native-policy", versions[POLICY])):
                 if value == f"{dependency}={shared}":
                     line = f"depend = {dependency}={board}"

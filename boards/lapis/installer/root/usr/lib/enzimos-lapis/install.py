@@ -70,11 +70,9 @@ BOOT_PACKAGES = (
     "linux", "linux-lts", "linux-firmware*", "intel-ucode", "amd-ucode",
     "mkinitcpio*", "cryptsetup", "device-mapper", "systemd*", "kmod", "glibc",
     "util-linux*", "btrfs-progs", "kbd", "busybox", "zstd", "sof-firmware",
-    "enzimos-native-policy", "enzimos-rust-packages", "enzimos-system-backend",
-    "enzimos-rust-installer", "enzimos-update-client", "enzimos-rust-updates",
+    "enzimos-native-policy", "enzimos-native-runtime", "enzimos-system-backend",
+    "enzimos-installer", "enzimos-updates", "enzimos-updates-runtime",
     "enzimos-desktop-runtime", "enzimos-recovery-env",
-    "enzimos-native-policy-v2", "enzimos-rust-packages-v2",
-    "enzimos-desktop-runtime-v2", "enzimos-recovery-env-v2",
 )
 
 
