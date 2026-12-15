@@ -22,7 +22,7 @@ download with different bytes requires updating the ISO, kernel and embedded
 installer payload pins together and requalifying the build.
 
 For an installer image, check out
-[`installer`](https://github.com/enz1m/installer) at
+[`enzimos-installer-ui`](https://github.com/enz1m/enzimos-installer-ui) at
 `410e858`, run
 `git apply --unidiff-zero /path/to/board/installer/patches/installer-lapis.patch`
 and build `cargo build --release --locked -j2`. Set `LAPIS_INSTALLER_UI` to
