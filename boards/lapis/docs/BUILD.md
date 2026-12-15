@@ -33,7 +33,7 @@ and answer stream. A live-only preview can omit `--installer-ui`.
 For the Settings update path, supply
 `--lapis-update-runtime "$LAPIS_UPDATE_RUNTIME"` with the four native update
 executables from the enzimos-packages `lapis-r27` tag and
-`enzui-settings` from the enzimos-shell `lapis-r27` tag. The builder
+`enzimos-settings` from the enzimos-shell `lapis-r27` tag. The builder
 records their digests. Installed systems list the `enzimos-lapis` board
 repository first, so Pacman takes the four runtime packages from it. Build that
 repository's packages with `migration/build.py` from the verified shared runtime

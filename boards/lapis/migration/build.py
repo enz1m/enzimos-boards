@@ -26,7 +26,7 @@ RUST = "enzimos-native-runtime"
 POLICY = "enzimos-native-policy"
 BACKEND = "enzimos-system-backend"
 FILES = {
-    DESKTOP: {"enzui-settings": "usr/lib/enzui/bin/enzui-settings"},
+    DESKTOP: {"enzimos-settings": "usr/lib/enzui/bin/enzimos-settings"},
     RUST: {
         "enzimos-system-backend": "usr/lib/enzimos-backend/enzimos-system-backend",
         **{name: f"usr/lib/enzimos-native/{name}" for name in
