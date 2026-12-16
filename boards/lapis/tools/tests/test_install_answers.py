@@ -11,7 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
                        "installer/root/usr/lib/enzimos-lapis"))
 
-from install import answers, mark_storage_write_started, require_fresh_attempt
+from install import answers, mark_storage_write_started, multilib_text, require_fresh_attempt
 
 
 ANSWERS = dict(PARTITION_MODE="lapis", PARTITION_PLAN="", DISK="/dev/nvme0n1", DISK_SEQUENCE="7",
@@ -55,3 +55,18 @@ class InstallAnswers(unittest.TestCase):
             with redirect_stdout(StringIO()) as output, self.assertRaises(RuntimeError):
                 require_fresh_attempt()
             self.assertEqual(output.getvalue(), "ENZIMOS_INSTALL_STORAGE_STATE write-started\n")
+
+
+class Multilib(unittest.TestCase):
+    STOCK = "[options]\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n#[multilib-testing]\n#Include = /etc/pacman.d/mirrorlist\n\n#[multilib]\n#Include = /etc/pacman.d/mirrorlist\n"
+
+    def test_enables_the_commented_repository(self):
+        enabled = multilib_text(self.STOCK)
+        self.assertIn("\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n", enabled)
+        self.assertIn("#[multilib-testing]", enabled)
+        self.assertEqual(multilib_text(enabled), enabled)
+
+    def test_refuses_an_unknown_configuration(self):
+        for config in ("[options]\n", self.STOCK + "#[multilib]\n"):
+            with self.subTest(config=config), self.assertRaises(RuntimeError):
+                multilib_text(config)

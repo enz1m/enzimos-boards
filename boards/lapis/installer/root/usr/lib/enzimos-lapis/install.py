@@ -409,10 +409,24 @@ def configure_target(root, filesystem, luks, settings):
                  "enzimos-generation-retention.service", "enzimos-generation-retention.timer",
                  "enzimos-rolling-confirm.service", "systemd-boot-update.service"):
         restore_link(root / "etc/systemd/system" / name, "/dev/null")
+    conf = root / "etc/pacman.conf"
+    put(root, "etc/pacman.conf", multilib_text(conf.read_text()))
     if not update_runtime.install(HERE, root, put, chroot):
         restore_link(root / "etc/systemd/system/enzimos-live-adopt-lock.service", "/dev/null")
         configure_update_hold(root)
     copy_network(root)
+
+
+def multilib_text(config):
+    """Enable the multilib repository, as the PC installer does: the system image carries lib32 packages."""
+    old = "#[multilib]\n#Include = /etc/pacman.d/mirrorlist"
+    enabled = "[multilib]\nInclude = /etc/pacman.d/mirrorlist"
+    headers = sum(1 for row in config.splitlines() if row.strip() in ("[multilib]", "#[multilib]"))
+    require(headers == 1, "Ambiguous multilib repository")
+    if enabled in config:
+        return config
+    require(config.count(old) == 1, "Unsupported multilib repository configuration")
+    return config.replace(old, enabled, 1)
 
 
 def copy_network(root):
