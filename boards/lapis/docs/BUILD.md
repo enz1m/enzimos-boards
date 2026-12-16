@@ -23,7 +23,7 @@ installer payload pins together and requalifying the build.
 
 For an installer image, check out
 [`enzimos-installer-ui`](https://github.com/enz1m/enzimos-installer-ui) at
-`410e858`, run
+`5f153b3`, run
 `git apply --unidiff-zero /path/to/board/installer/patches/installer-lapis.patch`
 and build `cargo build --release --locked -j2`. Set `LAPIS_INSTALLER_UI` to
 the resulting binary's absolute path. The overlay supplies board disk
@@ -32,8 +32,8 @@ and answer stream. A live-only preview can omit `--installer-ui`.
 
 For the Settings update path, supply
 `--lapis-update-runtime "$LAPIS_UPDATE_RUNTIME"` with the four native update
-executables from the enzimos-packages `lapis-r27` tag and
-`enzimos-settings` from the enzimos-shell `lapis-r27` tag. The builder
+executables from the enzimos-packages `lapis-r28` tag and
+`enzimos-settings` from the enzimos-shell `lapis-r28` tag. The builder
 records their digests. Installed systems list the `enzimos-lapis` board
 repository first, so Pacman takes the four runtime packages from it. Build that
 repository's packages with `migration/build.py` from the verified shared runtime

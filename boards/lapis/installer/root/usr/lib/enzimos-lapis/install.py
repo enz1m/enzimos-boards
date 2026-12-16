@@ -30,12 +30,12 @@ MEDIA = Path("/run/enzimos-live/media/enzimos")
 LOWER = Path("/run/enzimos-live/lower")
 KERNEL = "7.3.8-arch1-1"
 KERNEL_HASH = "bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c"
-SYSTEM_HASH = "308e28e33d54d0f2a838964c9a336b8e9510dfc366397ea68af2465f2eda6184"
+SYSTEM_HASH = "7b83bf1f83680806ba2160414583a21a84a6b640e30a70bd528f80346bc5b833"
 OFFLINE_METADATA = {
     "flatpak/apps.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "flatpak/flathub.flatpakrepo": "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a",
-    "flatpak-enzimos/apps.txt": "0e620bf04f83ddc909f7691591c06c0df32b4ff3844badf8ef5e07c1b1d9d655",
-    "flatpak-enzimos/enzimos.flatpakrepo": "45d6ca0d7eaef454a15d16c3104bac0973b4c4502eed664e4898f965ed488117",
+    "flatpak-enzimos/apps.txt": "7ebaa041bcbc1181f496996e9de4f6be974a0671c571c63ea64252c5a326a323",
+    "flatpak-enzimos/enzim.flatpakrepo": "17540b0694cfb206e6b4858788bdced3fbac5062a335aba9fef6f7e0eee902bd",
 }
 MAPPER = "enzimos-crypt"
 STORAGE_WRITE_STARTED = "ENZIMOS_INSTALL_STORAGE_STATE write-started"
@@ -459,7 +459,7 @@ def stage_apps(cleanup, root):
     # descriptor's earlier file name; switch it when the stock pin moves.
     for remote, dirname, descriptor in [
         ("flathub", "flatpak", "flathub.flatpakrepo"),
-        ("enzim", "flatpak-enzimos", "enzimos.flatpakrepo"),
+        ("enzim", "flatpak-enzimos", "enzim.flatpakrepo"),
     ]:
         source = f"/run/enzimos-offline/{dirname}"
         apps = (MEDIA / dirname / "apps.txt").read_text().splitlines()

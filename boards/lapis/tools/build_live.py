@@ -11,7 +11,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
-ISO_HASH = "d7d597b907ef07ef2238152c943a8014e93502e83331e51a3f39346857b5c80d"
+ISO_HASH = "503ba4ed286a8c96684a82b9e0c9edda9b5e6d547d2c927d6fe9f9d9009cb6b2"
 KERNEL_HASH = "bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c"
 CMDLINE = (
     "rd.systemd.gpt_auto=no systemd.gpt_auto=no "
