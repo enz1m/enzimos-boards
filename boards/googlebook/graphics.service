@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare Googlebook preview display
+After=systemd-udev-trigger.service
+Before=enzimos-live-select.service enzimos-installer-ui.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=40
+ExecStartPre=-/usr/bin/plymouth quit --retain-splash
+ExecStart=/usr/bin/modprobe xe

@@ -2,6 +2,7 @@
 """Prepare the firmware display and defer installer payload reads until Linux."""
 from pathlib import Path
 import subprocess
+import googlebook
 
 
 def read_live(squashfs, path):
@@ -79,6 +80,7 @@ def prepare(stock, squashfs):
     names += ["xhci_pci", "usb_storage", "uas", "sd_mod", "nvme", "vmd", "i8042", "atkbd",
               "usbhid", "hid_generic", "cros_ec", "cros_ec_lpcs", "cros_ec_keyb",
               "intel_quicki2c", "hid_multitouch", "bochs", "virtio_gpu"]
+    names += googlebook.modules()
     selected, builtin = module_files(squashfs, modules, names)
     # Xe must stay unloaded until the live root and its firmware are mounted.
     kept = {name: entry for name, entry in early.items()

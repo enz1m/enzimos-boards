@@ -11,6 +11,7 @@ import subprocess
 import sys
 import uuid
 import live_ramdisk
+import googlebook
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
@@ -59,6 +60,7 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
         for path in sorted(tree.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
                 add(path, f"usr/lib/enzimos-lapis/{path.relative_to(ROOT / 'live')}")
+    googlebook.add_previews(add, files)
     packed = {}
     if installer_ui:
         add_installer(files, add, installer_ui, kit, output.parent, updates)
@@ -74,6 +76,7 @@ def add_installer(files, add, installer_ui, kit, work, updates):
     prefix = "usr/lib/enzimos-lapis"
     overlay = f"{prefix}/installer"
     runtime = f"{overlay}/{prefix}"
+    add(googlebook.SHARED / "detect.sh", f"{runtime}/detect.sh")
     add(ROOT / "installer/require-staging.conf",
         "etc/systemd/system/initrd-switch-root.service.d/50-require-staging.conf")
     add(ROOT / "live/stage.sh", f"{prefix}/preview-stage.sh")

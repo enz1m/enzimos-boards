@@ -87,11 +87,9 @@ def identity(path):
 
 
 def board():
-    dmi = Path("/sys/class/dmi/id")
-    require((dmi / "sys_vendor").read_text().strip() == "Google" and
-            (dmi / "product_name").read_text().strip() == "Lapis" and
-            not Path("/sys/firmware/efi").exists(),
-            "This installer requires Googlebook lapis with depthcharge")
+    probe = subprocess.run(["/usr/bin/bash", HERE / "detect.sh"], text=True, stdout=subprocess.PIPE)
+    require(probe.returncode == 0 and probe.stdout.strip() == "lapis",
+            "Only Lapis has a qualified installation layout. Other Googlebooks are preview-only.")
 
 
 def live():

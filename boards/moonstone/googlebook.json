@@ -1,0 +1,9 @@
+{
+  "status": "community-test needed",
+  "modules": ["i2c_hid_acpi", "elan_i2c"],
+  "xe": "enable_psr=0",
+  "hdr": false,
+  "topology": "sof-ptl-dmic-2ch-id3.tplg",
+  "ucm": "sof-soundwire/rt721.conf",
+  "requires": "RT1320 calibration and SoundWire PCH DMIC routing"
+}

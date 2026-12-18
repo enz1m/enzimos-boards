@@ -7,12 +7,17 @@ cp -a /usr/lib/enzimos-lapis/root/. /sysroot/
 ln -sfn /dev/null /sysroot/etc/systemd/system/enzimos-installer.service
 ln -sfn /dev/null /sysroot/etc/systemd/system/enzimos-installer-serial.service
 
-if [[ $(cat /sys/class/dmi/id/product_name 2>/dev/null) == Lapis &&
-      $(cat /sys/bus/pci/devices/0000:00:02.0/device 2>/dev/null) == 0xb090 ]]; then
-    cp -a /usr/lib/enzimos-lapis/board/. /sysroot/
-fi
-
-if [[ $(cat /sys/class/dmi/id/product_name 2>/dev/null) == Lapis ]]; then
-    printf '\nhl.config({ cursor = { no_hardware_cursors = 1 } })\n' \
-        >> /sysroot/usr/share/enzimos-installer-ui/hyprland.lua
-fi
+base=/usr/lib/enzimos-lapis
+model=$(/usr/bin/bash "$base/detect.sh") || exit 0
+case $model in
+    lapis)
+        if [[ $(cat /sys/bus/pci/devices/0000:00:02.0/device 2>/dev/null) == 0xb090 ]]; then
+            cp -a "$base/board/." /sysroot/
+        fi
+        ;;
+    moonstone|ruby)
+        cp -a "$base/$model/." /sysroot/
+        ;;
+esac
+printf '\nhl.config({ cursor = { no_hardware_cursors = 1 } })\n' \
+    >> /sysroot/usr/share/enzimos-installer-ui/hyprland.lua

@@ -10,6 +10,14 @@ diagnostic "payload partition missing"
 
 # Verify a bounded private copy before extracting any installer executable.
 base=/usr/lib/enzimos-lapis
+case $(/usr/bin/bash "$base/detect.sh") in
+    moonstone|ruby)
+        /usr/bin/bash "$base/preview-stage.sh"
+        rm -f /run/installer-error
+        touch /run/installer-ready
+        exit 0
+        ;;
+esac
 device=/dev/disk/by-partlabel/ENZIMOS_PAYLOAD
 [[ -b $device ]]
 diagnostic "incorrect payload size"

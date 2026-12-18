@@ -29,6 +29,8 @@ class BootModules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             script = (installer / "stage.sh").read_text()
             script = script.replace("/run/", directory + "/").replace("/dev/disk/", directory + "/")
+            (Path(directory) / "detect.sh").write_text("echo lapis")
+            script = script.replace("/usr/lib/enzimos-lapis", directory)
             result = subprocess.run(["bash", "-c", script])
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("partition missing", (Path(directory) / "installer-error").read_text())
