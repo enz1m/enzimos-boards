@@ -30,12 +30,12 @@ the resulting binary's absolute path. The overlay supplies board disk
 admission and the install backend. The Rust patch keeps the shared pages
 and answer stream. A live-only preview can omit `--installer-ui`.
 
-For media including Ruby installation set `RUBY_DRIVERS` and pass `--ruby-drivers DIR`. Put
+For installation media set `FINGERPRINT_DRIVERS` and pass `--fingerprint-drivers DIR`. Put
 `libfprint-tod-enzimos-1.94.100-1-x86_64.pkg.tar.zst` and
 `enzimos-driver-fpmcu-tod-0.1.0-6-x86_64.pkg.tar.zst` with their detached
 `.sig` files in DIR. The builder checks archive signatures and metadata.
-Only Ruby installs them. Without this bundle Ruby refuses before disk writes.
-The other models require no extra archives.
+Lapis and Ruby install them. Without this bundle both refuse before disk writes.
+Live previews do not install the driver.
 
 Use the signed board repository directory, including its database, the four
 archives named in it and all detached signatures. Never select files by basename.
@@ -61,7 +61,7 @@ python3 -B tools/build_live.py --kit "$LAPIS_KIT" --iso "$ENZIMOS_ISO" \
     --key keys/media-avb.pem --installer-ui "$LAPIS_INSTALLER_UI" \
     --base-receipt build/base.json --archive-keyring "$ARCHIVE_PUBLIC_KEYRING" \
     --lapis-update-runtime "$LAPIS_UPDATE_RUNTIME" --installer-sha256 "$INSTALLER_SHA256" \
-    --ruby-drivers "$RUBY_DRIVERS" \
+    --fingerprint-drivers "$FINGERPRINT_DRIVERS" \
     --output build/enzimos-lapis-installer.img
 (cd build && sha256sum -c SHA256SUMS)
 (cd build && "$LAPIS_KIT/build/load_android_test" -b 1 enzimos-lapis-installer.img)

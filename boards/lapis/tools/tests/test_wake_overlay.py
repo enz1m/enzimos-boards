@@ -43,7 +43,7 @@ class WakeOverlay(unittest.TestCase):
                 files, packed = build_live.stage_initrd(stock, root / "live.img", archive,
                                                         root / "installer", kit, None,
                                                         (package, signature))
-            drivers = f"{prefix}/installer/{prefix}/ruby-drivers"
+            drivers = f"{prefix}/installer/{prefix}/fingerprint-drivers"
             self.assertEqual(packed[f"{drivers}/{package.name}"][1], package.read_bytes())
             self.assertEqual(files[f"{drivers}/{signature.name}"][1], signature.read_bytes())
             self.assertEqual(files[f"{prefix}/board/{rule}"], expected)

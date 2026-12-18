@@ -10,7 +10,7 @@ from slot import read_region, slot_state
 
 HERE = Path(__file__).parent
 HELP = "Send googlebook-diagnostics and the refusal reason to hello@enzim.dev."
-RUBY_PACKAGES = ("libfprint-tod-enzimos-1.94.100-1-x86_64.pkg.tar.zst",
+FINGERPRINT_PACKAGES = ("libfprint-tod-enzimos-1.94.100-1-x86_64.pkg.tar.zst",
                  "enzimos-driver-fpmcu-tod-0.1.0-6-x86_64.pkg.tar.zst")
 MODELS = ("moonstone", "ruby")
 

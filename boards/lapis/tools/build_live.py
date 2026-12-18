@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT / "migration"))
 import package_gate
 
 
-def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, ruby_drivers=()):
+def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, fingerprint_drivers=()):
     files = {}
 
     def add(source, destination, mode=0o100644):
@@ -64,8 +64,8 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, ruby_d
     packed = {}
     if installer_ui:
         add_installer(files, add, installer_ui, kit, output.parent, updates)
-        for path in ruby_drivers:
-            add(path, f"usr/lib/enzimos-lapis/installer/usr/lib/enzimos-lapis/ruby-drivers/{path.name}")
+        for path in fingerprint_drivers:
+            add(path, f"usr/lib/enzimos-lapis/installer/usr/lib/enzimos-lapis/fingerprint-drivers/{path.name}")
         packed = live_ramdisk.split_payload(files, archive, output.parent / "payload.cpio")
     else:
         add(ROOT / "live/require-preview.conf",
@@ -236,7 +236,7 @@ def main():
     parser.add_argument("--installer-ui", type=Path, help="Patched lapis installer executable")
     parser.add_argument("--lapis-update-runtime", type=Path,
                         help="Directory holding the signed board repository")
-    parser.add_argument("--ruby-drivers", type=Path, help="Signed Ruby fingerprint package directory")
+    parser.add_argument("--fingerprint-drivers", "--ruby-drivers", type=Path, help="Signed Googlebook fingerprint package directory")
     parser.add_argument("--archive-keyring", type=Path)
     parser.add_argument("--base-receipt", type=Path)
     parser.add_argument("--installer-sha256")
@@ -299,12 +299,13 @@ def main():
         delta["packages"] = package_gate.extract(args.lapis_update_runtime, args.archive_keyring,
                                                   source, update_runtime.BINARIES)
         update_bundle = (source, {name: sha256(source / name) for name in delta["paths"]}, delta)
+    require(not installer_ui or args.fingerprint_drivers, "Installation media requires signed fingerprint packages")
     drivers = []
-    if args.ruby_drivers:
-        require(update_bundle, "Ruby packages require installation media and an archive keyring")
+    if args.fingerprint_drivers:
+        require(update_bundle, "Fingerprint packages require installation media and an archive keyring")
         import factory
-        for filename in factory.RUBY_PACKAGES:
-            package = args.ruby_drivers.resolve() / filename
+        for filename in factory.FINGERPRINT_PACKAGES:
+            package = args.fingerprint_drivers.resolve() / filename
             signature = package.with_suffix(".zst.sig")
             require_regular(package)
             require_regular(signature)
@@ -312,7 +313,7 @@ def main():
             metadata = subprocess.check_output(["bsdtar", "-xOf", package, ".PKGINFO"], text=True).splitlines()
             name, version, release, _ = filename.rsplit("-", 3)
             require(f"pkgname = {name}" in metadata and f"pkgver = {version}-{release}" in metadata
-                    and "arch = x86_64" in metadata, "Unexpected Ruby driver archive")
+                    and "arch = x86_64" in metadata, "Unexpected fingerprint driver archive")
             drivers.extend((package, signature))
     files, packed = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle, drivers)
     boot_set = build_boot_set(kernel, initrd, work, kit / "vendor", key, archive, run)

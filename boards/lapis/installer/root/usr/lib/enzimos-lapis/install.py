@@ -210,11 +210,11 @@ def discover(model):
             ", ".join(map(str, candidates)) + ". " + factory.HELP)
     require(len(accepted) == 1 and not failures,
             ("; ".join(failures) or "Expected exactly one internal NVMe disk") + ". " + factory.HELP)
-    if model == "ruby":
-        for package in factory.RUBY_PACKAGES:
-            archive = HERE / "ruby-drivers" / package
+    if model in ("lapis", "ruby"):
+        for package in factory.FINGERPRINT_PACKAGES:
+            archive = HERE / "fingerprint-drivers" / package
             require(archive.is_file() and archive.with_suffix(".zst.sig").is_file(),
-                    "Ruby requires installer media built with --ruby-drivers. " + factory.HELP)
+                    "Fingerprint support requires installer media built with --fingerprint-drivers. " + factory.HELP)
     return accepted[0]
 
 
@@ -451,10 +451,10 @@ def configure_target(root, filesystem, luks, settings, model):
     try:
         chroot(root, "pacman-key", "--init")
         chroot(root, "pacman-key", "--populate", "archlinux", "enzimos")
-        if model == "ruby":
-            shutil.copytree(HERE / "ruby-drivers", root / "run/ruby-drivers")
+        if model in ("lapis", "ruby"):
+            shutil.copytree(HERE / "fingerprint-drivers", root / "run/fingerprint-drivers")
             chroot(root, "pacman", "-U", "--noconfirm", "--needed",
-                   *(f"/run/ruby-drivers/{name}" for name in factory.RUBY_PACKAGES))
+                   *(f"/run/fingerprint-drivers/{name}" for name in factory.FINGERPRINT_PACKAGES))
     finally:
         chroot(root, "gpgconf", "--homedir", "/etc/pacman.d/gnupg", "--kill", "all")
     user = settings["USER"]
