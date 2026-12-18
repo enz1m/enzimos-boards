@@ -40,6 +40,10 @@ class WakeOverlay(unittest.TestCase):
                                                         root / "installer", kit, None)
             self.assertEqual(files[f"{prefix}/board/{rule}"], expected)
             self.assertEqual(files[f"{prefix}/installer/{prefix}/target/{rule}"], expected)
+            graphics = "etc/systemd/system/enzimos-lapis-graphics.service.d/10-installed.conf"
+            self.assertNotIn(graphics, files)
+            self.assertIn(b"ENZIMOS_LAPIS_XE_READY=1",
+                          files[f"{prefix}/installer/{prefix}/target/{graphics}"][1])
             ui = f"{prefix}/installer/{prefix}/installer-ui.zst"
             payload = root / "payload.cpio"
             self.assertNotIn(ui, files)
