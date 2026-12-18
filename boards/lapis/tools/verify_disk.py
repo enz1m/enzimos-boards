@@ -13,11 +13,13 @@ def require(ok, message):
 
 
 def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, files, archive,
-                installer_hash, updates):
+                installer_hash, updates, packed):
     from lapis.cpio import members
 
-    require([part["name"] for part in parts] == ["ISO9660", "boot_a", "init_boot_a",
-                                                 "vendor_boot_a", "vbmeta_a", "misc"], "GPT layout")
+    names = ["ISO9660", "boot_a", "init_boot_a", "vendor_boot_a", "vbmeta_a", "misc"]
+    if packed:
+        names.append("ENZIMOS_PAYLOAD")
+    require([part["name"] for part in parts] == names, "GPT layout")
     with image.open("rb") as stream:
         for index, part in enumerate(parts):
             stream.seek(512 * part["start_lba"])
@@ -29,7 +31,13 @@ def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, f
                 actual.update(chunk)
                 remaining -= len(chunk)
             expected = iso_hash
-            if index:
+            if index == 6:
+                expected = hashlib.sha256(archive(packed)).hexdigest()
+                prefix = "usr/lib/enzimos-lapis/"
+                require(files[prefix + "payload.sha256"][1] == f"{expected}  payload.cpio\n".encode()
+                        and int(files[prefix + "payload.size"][1]) == part["size"],
+                        "Installer payload binding mismatch")
+            elif index:
                 with boot_set[index - 1].open("rb") as source:
                     expected = hashlib.file_digest(source, "sha256").hexdigest()
             require(actual.hexdigest() == expected, f"Partition mismatch: {part['name']}")
@@ -58,6 +66,7 @@ def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, f
     overlay = ramdisk[len(prefix):]
     actual, _ = members(overlay)
     require(actual == files and archive(actual) == overlay, "Malformed or duplicate overlay entries")
+    actual.update(packed)
     for path in actual:
         require(not any(term in path for term in ("authorized_keys", "sshd.service", "debug_shell",
                                                   "01-enzimos-lapis-runtime")), f"Forbidden entry: {path}")

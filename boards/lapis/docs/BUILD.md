@@ -2,7 +2,7 @@
 
 Run the commands below from `boards/lapis`.
 
-Use Linux with Git, Python 3, OpenSSL, xorriso, zstd, a C compiler and make.
+Use Linux with Git, Python 3, OpenSSL, xorriso, unsquashfs, depmod, zstd, a C compiler and make.
 Use the pinned public toolkit and let it fetch its pinned AOSP and ChromiumOS
 sources.
 
@@ -59,8 +59,20 @@ python3 -B tools/build_live.py --kit "$LAPIS_KIT" --iso "$ENZIMOS_ISO" \
 (cd build && "$LAPIS_KIT/build/load_android_test" -b 1 enzimos-lapis-installer.img)
 ```
 
-Check for `vb2api_load_kernel() returned 0`. Use a fresh output directory for
-each build. The local AVB key and the archive signing key serve different
+Check for `vb2api_load_kernel() returned 0`. The loader reads the boot
+partitions before Linux can show a splash. The installer stores its compressed
+executables in a separate `ENZIMOS_PAYLOAD` partition. The signed ramdisk binds
+its exact size and SHA-256. Keep the whole GPT when writing the USB drive.
+During boot, check that the progress bar appears, Esc toggles details, and
+the graphical installer reaches the board check. Confirm the same toggle at
+the installed disk prompt and unlock through to the greeter.
+
+The live ramdisk selects the 06-cc-02 and 06-cc-03 CPU patches and builds
+a module index for the firmware display, boot storage, keyboard and live
+filesystems. When updating the kernel pin, check that the board CPU is
+covered and boot the image with a USB mass-storage device.
+
+Use a fresh output directory for each build. The local AVB key and the archive signing key serve different
 purposes. The installer generates an independent AVB key for each system.
 
 Use `tools/qemu_factory_disk.py --help` to generate regular-file disk fixtures

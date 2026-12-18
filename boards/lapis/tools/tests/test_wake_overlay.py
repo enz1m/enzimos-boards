@@ -9,6 +9,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import build_live
+from lapis.cpio import archive, members
+from lapis.common import sha256
 
 
 class WakeOverlay(unittest.TestCase):
@@ -33,14 +35,19 @@ class WakeOverlay(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
 
-            def archive(files):
-                self.assertEqual(files[f"{prefix}/board/{rule}"], expected)
-                self.assertEqual(files[f"{prefix}/installer/{prefix}/target/{rule}"], expected)
-                return b""
-
             with patch.object(build_live.subprocess, "run"):
-                build_live.stage_initrd(stock, root / "live.img", archive, root / "installer",
-                                        kit, None)
+                files, packed = build_live.stage_initrd(stock, root / "live.img", archive,
+                                                        root / "installer", kit, None)
+            self.assertEqual(files[f"{prefix}/board/{rule}"], expected)
+            self.assertEqual(files[f"{prefix}/installer/{prefix}/target/{rule}"], expected)
+            ui = f"{prefix}/installer/{prefix}/installer-ui.zst"
+            payload = root / "payload.cpio"
+            self.assertNotIn(ui, files)
+            self.assertIn(ui, packed)
+            self.assertEqual(members(payload.read_bytes())[0], packed)
+            self.assertEqual(files[f"{prefix}/payload.sha256"][1],
+                             f"{sha256(payload)}  payload.cpio\n".encode())
+            self.assertEqual(int(files[f"{prefix}/payload.size"][1]), payload.stat().st_size)
 
 
 if __name__ == "__main__":
