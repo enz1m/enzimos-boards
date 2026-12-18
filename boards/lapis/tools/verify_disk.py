@@ -14,12 +14,13 @@ def require(ok, message):
 
 def verify_inventory(entries, builtin):
     require(entries.get("init") == (0o120777, b"usr/lib/systemd/systemd"), "Wrong init")
-    for path in ("usr/lib/systemd/systemd", "usr/lib/enzimos-live/live-root.sh",
+    for path in ("usr/share/terminfo/l/linux", "usr/lib/libncursesw.so.6",
+                 "usr/lib/systemd/systemd", "usr/lib/enzimos-live/live-root.sh",
                  "usr/lib/enzimos-lapis/stage.sh", "usr/lib/plymouth/script.so",
                  "usr/lib/plymouth/renderers/drm.so", "usr/share/plymouth/themes/enzimos/enzimos.script",
                  "etc/systemd/system/emergency.service.d/50-boot-console.conf"):
         require(entries.get(path, (0, b""))[1], f"Missing boot file: {path}")
-    for name in ("bash", "sh", "busybox", "chvt", "plymouth", "plymouthd", "blkid", "mount",
+    for name in ("bash", "sh", "busybox", "chvt", "setterm", "plymouth", "plymouthd", "blkid", "mount",
                  "lsblk", "cp", "bsdtar", "sha256sum", "chroot", "touch", "udevadm", "seq"):
         mode, body = entries.get("usr/bin/" + name, (0, b""))
         require(mode & 0o111 and body, f"Missing boot executable: {name}")

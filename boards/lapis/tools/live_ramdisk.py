@@ -54,6 +54,11 @@ def prepare(stock, squashfs):
     main[dropin + "/10-firmware-display.conf"] = (
         0o100644, b"[Unit]\nAfter=systemd-modules-load.service\n")
     main["usr/bin/chvt"] = (0o100755, read_live(squashfs, "usr/bin/chvt"))
+    main["usr/bin/setterm"] = (0o100755, read_live(squashfs, "usr/bin/setterm"))
+    for directory in ("usr/share/terminfo", "usr/share/terminfo/l"):
+        main[directory] = (0o40755, b"")
+    term = "usr/share/terminfo/l/linux"
+    main[term] = (0o100644, read_live(squashfs, term))
     intel = "kernel/x86/microcode/GenuineIntel.bin"
     patches = []
     for stepping in ("02", "03"):
