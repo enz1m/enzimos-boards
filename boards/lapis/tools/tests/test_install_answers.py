@@ -11,7 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
                        "installer/root/usr/lib/enzimos-lapis"))
 
-from install import answers, mark_storage_write_started, multilib_text, require_fresh_attempt
+from install import answers, keyboard_config, mark_storage_write_started, multilib_text, require_fresh_attempt
 
 
 ANSWERS = dict(PARTITION_MODE="lapis", PARTITION_PLAN="", DISK="/dev/nvme0n1", DISK_SEQUENCE="7",
@@ -28,6 +28,16 @@ def parse(values):
 
 
 class InstallAnswers(unittest.TestCase):
+    def test_keyboard_groups(self):
+        entry = parse(ANSWERS | {"XKB_LAYOUT": "us,ru(phonetic_YAZHERTY)"})["XKB_LAYOUT"]
+        config = keyboard_config(entry)
+        self.assertIn('"XkbModel" "chromebook"', config)
+        self.assertIn('"XkbVariant" ",phonetic_YAZHERTY"', config)
+        self.assertIn('"XkbOptions" "grp:alt_shift_toggle"', config)
+        self.assertNotIn("XkbOptions", keyboard_config("hu"))
+        with self.assertRaises(RuntimeError):
+            parse(ANSWERS | {"XKB_LAYOUT": "us,ru(bad/name)"})
+
     def test_media_verification_accepts_both_answers(self):
         for value in ("yes", "no"):
             with self.subTest(value=value):
