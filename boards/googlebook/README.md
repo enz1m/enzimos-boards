@@ -31,3 +31,17 @@ The detection fixtures combine the [Lapis survey](https://github.com/wendelltron
 [Ruby survey](https://github.com/nbarrios/lenovo-googlebook-ruby-cachyos/blob/7019334aefd3d1aa58a572555f85462a655cbdfd/docs/cachyos-ruby.md)
 and [Fatcat ACPI definitions](https://chromium.googlesource.com/chromiumos/third_party/coreboot/+/HEAD/src/mainboard/google/fatcat/variants/).
 Run `tools/check-board lapis` with the toolkit on PYTHONPATH to exercise all three.
+
+## Admission
+
+All three variants require Google DMI vendor, equal product and board names,
+a matching numeric Google firmware version, no EFI and the GOOG0005 ACPI
+device. An exposed ChromeOS ACPI HWID, FWID or FRID must agree too. Missing
+or conflicting evidence stops installation media before payload extraction.
+A preview-only image can still start a restricted demo on unknown hardware.
+
+The signed base contains a generic installer. Before switching root, every
+preview removes its native backend, package worker, command wrappers and
+live sudo grant from the active filesystem. The replacement selector starts
+only the unprivileged UI. The Lapis installation path requires another
+identity check and restores the board-specific helper and limited grant.

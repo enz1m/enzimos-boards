@@ -3,27 +3,28 @@
 set -eu
 sys=${1:-/sys}
 dmi=$sys/class/dmi/id
-[[ ! -d $sys/firmware/efi && -r $dmi/product_name && -r $dmi/sys_vendor &&
+[[ ! -e $sys/firmware/efi && -d $sys/bus/acpi/devices/GOOG0005:00 &&
+   -r $sys/bus/platform/devices && -x $sys/bus/platform/devices &&
    $(<"$dmi/sys_vendor") == Google ]] || exit 1
 product=$(<"$dmi/product_name")
 case $product in
     Lapis|Moonstone|Ruby) ;;
     *) exit 1 ;;
 esac
-if [[ -r $dmi/board_name ]]; then
-    case $(<"$dmi/board_name") in
-        Lapis|Moonstone|Ruby|Mica|Quartz) [[ $(<"$dmi/board_name") == "$product" ]] || exit 1 ;;
-    esac
-fi
-if [[ -r $dmi/bios_version ]]; then
-    firmware=$(<"$dmi/bios_version")
-    [[ $firmware != Google_* || $firmware == Google_"$product".* ]] || exit 1
-fi
-# Fatcat is shared. Require the variant firmware and corroborating ACPI or
-# coreboot evidence before applying a community overlay.
-if [[ $product != Lapis ]]; then
-    [[ ${firmware:-} == Google_"$product".* &&
-       ( -d $sys/firmware/coreboot || -d $sys/bus/acpi/devices/GOOG0005:00 ||
-         -d $sys/bus/coreboot/devices/coreboot0 ) ]] || exit 1
-fi
+[[ $(<"$dmi/board_name") == "$product" ]] || exit 1
+# Coreboot identifies its variant in SMBIOS. ChromeOS ACPI can expose
+# additional firmware and hardware IDs once its platform driver binds.
+firmware="^Google_${product}[.][0-9]+([.][0-9]+)*$"
+[[ $(<"$dmi/bios_version") =~ $firmware ]] || exit 1
+for device in "$sys"/bus/platform/devices/{GOOG0016,GGL0001}:*; do
+    for field in fwid frid; do
+        if [[ -e $device/$field ]]; then
+            [[ $(<"$device/$field") =~ $firmware ]] || exit 1
+        fi
+    done
+    if [[ -e $device/hwid ]]; then
+        hwid=$(<"$device/hwid")
+        [[ ${hwid%% *} == "${product^^}" ]] || exit 1
+    fi
+done
 printf '%s\n' "${product,,}"

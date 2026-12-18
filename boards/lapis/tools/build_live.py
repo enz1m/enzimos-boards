@@ -65,6 +65,9 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
     if installer_ui:
         add_installer(files, add, installer_ui, kit, output.parent, updates)
         packed = live_ramdisk.split_payload(files, archive, output.parent / "payload.cpio")
+    else:
+        add(ROOT / "live/require-preview.conf",
+            "etc/systemd/system/initrd-switch-root.service.d/50-require-preview.conf")
     with stock.open("rb") as source, output.open("xb") as dest:
         shutil.copyfileobj(source, dest)
         dest.write(bytes(-dest.tell() % 4))

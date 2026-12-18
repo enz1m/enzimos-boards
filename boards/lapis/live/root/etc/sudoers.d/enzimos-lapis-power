@@ -1,0 +1,4 @@
+Defaults:enzimos-live !lecture, env_reset
+enzimos-live ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block reboot, /usr/bin/systemctl --no-block poweroff, /usr/bin/plymouth quit
+enzimos-live ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block --no-wall reboot, /usr/bin/systemctl --no-block --no-wall poweroff
+enzimos-live ALL=(root) NOPASSWD: /usr/lib/enzimos-installer/ui-power.sh reboot, /usr/lib/enzimos-installer/ui-power.sh poweroff
