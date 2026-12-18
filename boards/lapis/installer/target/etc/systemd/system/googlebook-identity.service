@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify Googlebook identity before board services
+After=systemd-udev-trigger.service
+RequiresMountsFor=/var/lib/enzimos-control
+OnFailure=googlebook-safe-mode.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/lib/enzimos-lapis/identity.py

@@ -5,7 +5,7 @@ boot and update requirements. [Lapis](boards/lapis/) supports the ASUS Googleboo
 14 with the 512 GB factory layout. It uses Depthcharge and Android A/B boot slots.
 
 [Intel Googlebook profiles](boards/googlebook/) also cover Acer Moonstone and
-Lenovo Ruby for community testing. Installation requires a verified factory layout. Ruby also requires the signed driver bundle.
+Lenovo Ruby for community testing. Moonstone is live only. Ruby installation requires the verified 512 GB factory layout and signed driver bundle.
 
 ## Build a Lapis image
 

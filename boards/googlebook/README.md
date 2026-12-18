@@ -9,17 +9,26 @@ module list, wake rules, slot publisher and repository stay board-specific.
 | Board | Status | Installation policy |
 | --- | --- | --- |
 | [Lapis](../lapis/) | Reviewed 512 GB layout | Original Xe and Cirrus SoundWire configuration |
-| [Moonstone](../moonstone/googlebook.json) | community-test needed | Single Xe load with PSR disabled, I²C HID and ELAN input |
-| [Ruby](../ruby/googlebook.json) | community-test needed | Single Xe load with default power management and I²C HID |
+| [Moonstone](../moonstone/googlebook.json) | Live only | Single Xe load with PSR disabled, I²C HID and ELAN input |
+| [Ruby](../ruby/googlebook.json) | 512 GB only, community-test needed | Single Xe load with default power management and I²C HID |
 
-Installation media support all three verified boards. For Moonstone and Ruby
-the installer requires a factory GPT that matches the 512 GB reference or its
-256 GB geometry, including all 30 entries, plus two intact Android v4 slot
-sets. A resized disk, an empty slot or a conflicting identity stops installation.
-The 512 GB Ruby reference matches the community survey. The other geometries
-are acceptance criteria awaiting factory captures. Never repartition to pass.
-An install formats userdata and replaces slot A. Make separate recovery media
-with [Google's instructions](https://support.google.com/googlebook/answer/17452429?hl=en)
+Only Lapis and Ruby 512 GB (512110190592 bytes) have confirmed factory
+layouts. All other capacities and Moonstone are live only. Never repartition
+to bypass refusal. The [Ruby survey](https://github.com/nbarrios/lenovo-googlebook-ruby-cachyos/blob/7019334aefd3d1aa58a572555f85462a655cbdfd/docs/cachyos-ruby.md)
+confirms all 30 entries. Add a reviewed board/capacity record under
+`../lapis/installer/root/usr/lib/enzimos-lapis/layouts/<model>-<bytes>.json`
+with its complete factory geometry, evidence URL and independently verified
+release AVB key digest. The installer discovers the file automatically.
+Diagnostics expose only allowlisted labels and types alongside numeric
+geometry. A report is evidence for review, never a trusted install input.
+
+Both slots require Android v4 images authenticated by the board release
+key. The preferred successful slot passes a loader check before formatting.
+Only the inactive slot and its pvmfw label change. A one-shot trial preserves
+the previous boot images and selector fallback. Formatting shared userdata
+destroys local data and Android may require full recovery even with intact
+boot images. Unlocking erases the drive and disables device security. Make
+separate recovery media with [Google's instructions](https://support.google.com/googlebook/answer/17452429?hl=en)
 using the exact model before unlocking. Recovery wipes the drive.
 
 Both new profiles use SDR and start SOF after Xe. Moonstone selects the
@@ -32,7 +41,7 @@ Check display handoff, keyboard, touch, wireless and lid resume on external
 media before qualifying a layout. Save the output of `googlebook-diagnostics`
 from a live console. It reports numeric IDs and counts, suppresses free-form
 kernel messages, and makes no network requests. Recover with official media
-for the exact model. Developer mode or recovery may erase local data.
+for the exact model. Developer mode and recovery erase local data.
 
 The detection fixtures combine the [Lapis survey](https://github.com/wendelltron/setup-cachyos-on-asus-googlebook-14-2026-unofficial/blob/6171ccbefdb3de800a04c323b52758677ba041c1/docs/support.md),
 [Moonstone firmware check](https://github.com/FixItFoundry/googlebook-dualboot/blob/76766bcfe19b632dddb55496ad963f9961de9498/android-once/init),

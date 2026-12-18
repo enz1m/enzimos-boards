@@ -63,24 +63,23 @@ def running_slot():
     tokens = Path("/proc/cmdline").read_text().split()
     markers = [word.removeprefix(BOOT_MARKER) for word in tokens if word.startswith(BOOT_MARKER)]
     if not markers:
-        require(any(word.startswith("enzimos.lapis-slot-a=") for word in tokens), "Unknown lapis boot set")
-        return "a", None
+        slots = [slot for slot in "ab" for word in tokens if word.startswith(f"enzimos.lapis-slot-{slot}=")]
+        require(len(slots) == 1, "Unknown Googlebook boot set")
+        return slots[0], None
     require(len(markers) == 1 and re.fullmatch(r"[ab]:[a-f0-9]{32}", markers[0]), "Invalid lapis slot marker")
     return tuple(markers[0].split(":"))
 
 
 def running_disk():
     marker = RUNTIME / "installed-board"
+    markers = [t for t in Path("/proc/cmdline").read_text().split() if t.startswith("enzimos.googlebook=")]
+    detected = output(["/usr/bin/bash", RUNTIME / "detect.sh"])
     if marker.exists():
         model = marker.read_text().strip()
-        require(model in ("moonstone", "ruby") and
-                output(["/usr/bin/bash", RUNTIME / "detect.sh"]) == model,
-                "Installed Googlebook and firmware disagree")
+        require(model in ("lapis", "moonstone", "ruby") and markers == [f"enzimos.googlebook={model}"]
+                and detected == model, "Installed Googlebook and firmware disagree")
     else:
-        dmi = Path("/sys/class/dmi/id")
-        require((dmi / "sys_vendor").read_text().strip() == "Google" and
-                (dmi / "product_name").read_text().strip() == "Lapis" and
-                not Path("/sys/firmware/efi").exists(), "Expected an installed lapis depthcharge system")
+        require(not markers and detected == "lapis", "Only verified legacy Lapis can omit a marker")
     require(mount_value("/", "FSTYPE") == "btrfs" and
             Path(mount_value("/", "SOURCE").split("[", 1)[0]).resolve() == MAPPER.resolve(strict=True),
             "Running root does not match the lapis LUKS mapper")
@@ -107,6 +106,7 @@ def locked_disk(*, readonly=False):
         mode = os.O_RDONLY if readonly else os.O_RDWR | os.O_SYNC
         fd = os.open(disk, mode | os.O_NOFOLLOW)
         try:
+            fcntl.flock(fd, (fcntl.LOCK_SH if readonly else fcntl.LOCK_EX) | fcntl.LOCK_NB)
             info = os.fstat(fd)
             size = int(output(["blockdev", "--getsize64", disk]))
             require(stat.S_ISBLK(info.st_mode) and info.st_rdev == disk.stat().st_rdev, "NVMe identity changed")
@@ -194,7 +194,7 @@ def publish_generation(root, generation_name, staged, *, self_test=False):
                 "images": digests, "boot_id": BOOT_ID.read_text().strip(), "reason": reason,
             }) + "\n")
 
-        publish(fd, size, active, images, RUNTIME / "load_android_test", work, receipt,
+        publish(fd, gpt, active, images, RUNTIME / "load_android_test", work, receipt,
                 lambda phase: atomic(PHASE, phase + "\n"))
     print(json.dumps({"generation": generation, "status": "prepared-not-rebooted", "reboot_requested": False,
                       "activation": {"action": "restart", "reasons": [reason]}}))

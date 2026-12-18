@@ -63,7 +63,7 @@ def test_cut(source, loader, images, workspace, cut):
         with disk.open("r+b", buffering=0) as stream:
             fd = stream.fileno()
             try:
-                publish(fd, size, "a", images, loader, workspace, receipt, checkpoint)
+                publish(fd, baseline, "a", images, loader, workspace, receipt, checkpoint)
             except Interrupted:
                 assert cut is not None
                 assert read_tables(fd, size).entries == baseline.entries
@@ -92,7 +92,7 @@ def test_cut(source, loader, images, workspace, cut):
                 part = layout(baseline)[f"{role}_a"]
                 (reverse / f"{role}.img").write_bytes(read_region(fd, part["start_lba"] * 512, part["size"]))
             reverse_images = {role: reverse / f"{role}.img" for role in ROLES}
-            publish(fd, size, "b", reverse_images, loader, workspace, receipt, lambda _: None)
+            publish(fd, confirmed, "b", reverse_images, loader, workspace, receipt, lambda _: None)
             selected(loader, disk, baseline, "a", workspace)
             print("A → B; exhausted B falls back to A; confirmed B → A")
     finally:
@@ -113,7 +113,7 @@ def test_gpt_cut(source, loader, images, workspace, cut_primary):
     try:
         with disk.open("r+b", buffering=0) as stream, patch("slots.publish_tables", interrupt):
             try:
-                publish(stream.fileno(), size, "a", images, loader, workspace, lambda *_: None, lambda _: None)
+                publish(stream.fileno(), baseline, "a", images, loader, workspace, lambda *_: None, lambda _: None)
             except Interrupted:
                 expected = "b" if cut_primary else "a"
                 selected(loader, disk, baseline, expected, workspace)

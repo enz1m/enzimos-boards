@@ -15,62 +15,146 @@ RUBY_PACKAGES = ("libfprint-tod-enzimos-1.94.100-1-x86_64.pkg.tar.zst",
 MODELS = ("moonstone", "ruby")
 
 
+UNCONFIRMED = "layout not confirmed yet — please send diagnostics"
+ROLES = ("boot", "init_boot", "vendor_boot", "vbmeta")
+
+
+def reference(model, size):
+    require(model in ("lapis", *MODELS), "Unknown Googlebook layout")
+    path = HERE / "layouts" / f"{model}-{size}.json"
+    require(path.is_file(), UNCONFIRMED)
+    result = json.loads(path.read_text())
+    require(result["model"] == model and result["disk_bytes"] == size and result["evidence"], UNCONFIRMED)
+    return result
+
+
 def check_layout(model, gpt, installed=False):
-    require(model in MODELS, "Unknown Googlebook layout")
-    profile = json.loads((HERE / f"{model}.json").read_text())
-    reference = json.loads((HERE / "lapis-512gb.json").read_text())
-    require(gpt.disk_bytes in profile["disk_bytes"], f"Unsupported {model} NVMe capacity")
-    require(profile["model"] == model, "Googlebook profile mismatch")
-    expected = reference["partitions"]
-    # Only userdata expands. The final recovery partition ends immediately
-    # before the 32 backup GPT sectors and their header on either capacity.
-    delta = gpt.disk_bytes - reference["disk_bytes"]
-    for row in expected:
-        if row["name"] == "userdata":
-            row["size"] += delta
-        elif row["name"] == "ota_recovery_b":
-            row["start_lba"] += delta // 512
-        elif installed and row["name"] in ("pvmfw_a", "pvmfw_b"):
-            row["name"] = "factory_" + row["name"]
+    expected = reference(model, gpt.disk_bytes)["partitions"]
     actual = gpt.partitions()
     require(len(actual) == len(expected), f"Unexpected {model} partition count")
     for row, part in zip(expected, actual):
+        if installed and row["name"] in ("pvmfw_a", "pvmfw_b") and part["name"] == "factory_" + row["name"]:
+            row["name"] = part["name"]
         for key, value in row.items():
             require(part[key] == value, f"{model} partition {row['index']} ({row['name']}): wrong {key}")
         require(part["partuuid"] != "00000000-0000-0000-0000-000000000000",
                 f"Missing partition GUID for {row['name']}")
 
 
-def check_header(role, data):
+def inactive(parts):
+    states = {s: slot_state(parts[f"vbmeta_{s}"]["attributes"]) for s in "ab"}
+    for active, candidate in (("a", "b"), ("b", "a")):
+        old, new = states[active], states[candidate]
+        if (old["successful"] and old["priority"] > new["priority"]
+                and not old["tries"] and not new["tries"]):
+            return candidate
+    raise RuntimeError("No unambiguous successful fallback and safe inactive slot")
+
+
+def aligned(size, page):
+    return (size + page - 1) // page * page
+
+
+def command_line(field, required):
+    text, separator, tail = field.partition(b"\0")
+    return separator and not any(tail) and (not required or text.strip()) and all(32 <= c < 127 for c in text)
+
+
+def check_header(role, data, *, candidate=False):
+    if len(data) < 4096 or len(data) % 4096:
+        return False
     if role == "vbmeta":
         auth, aux = struct.unpack_from(">QQ", data, 12)
         return (data[:4] == b"AVB0" and struct.unpack_from(">I", data, 4)[0] == 1
                 and auth > 0 and aux > 0 and auth % 64 == aux % 64 == 0
-                and 256 + auth + aux <= len(data))
+                and 256 + auth + aux <= len(data) and any(data[256:256 + auth])
+                and any(data[256 + auth:256 + auth + aux]))
+    if data[-64:-60] != b"AVBf":
+        return False
+    length, offset, metadata = struct.unpack_from(">QQQ", data, len(data) - 52)
+    if not (0 < length <= offset and offset % 4096 == 0 and metadata >= 256
+            and offset + metadata <= len(data) - 64 and data[offset:offset+4] == b"AVB0"):
+        return False
     if role == "vendor_boot":
         version, page = struct.unpack_from("<II", data, 8)
         ramdisk = struct.unpack_from("<I", data, 24)[0]
-        return (data[:8] == b"VNDRBOOT" and version == 4 and page == 4096
-                and struct.unpack_from("<I", data, 2096)[0] == 2128
-                and 4096 + ramdisk <= len(data))
+        header, dtb, _, table, count, entry, config = struct.unpack_from("<IIQIIII", data, 2096)
+        if not (data[:8] == b"VNDRBOOT" and version == 4 and page in (2048, 4096)
+                and header == 2128 and ramdisk and command_line(data[28:2076], True)
+                and 0 < count <= 64 and entry == 108 and table == count * entry):
+            return False
+        start = aligned(header, page)
+        index = start + aligned(ramdisk, page) + aligned(dtb, page)
+        if index + aligned(table, page) + aligned(config, page) > length or length % page:
+            return False
+        used = 0
+        for n in range(count):
+            size, pos, kind = struct.unpack_from("<III", data, index + n * entry)
+            if not (size and pos == used and pos + size <= ramdisk and kind in (1, 2, 3)
+                    and any(data[start + pos:start + pos + size])):
+                return False
+            used += size
+        return used == ramdisk
     kernel, ramdisk, _, header = struct.unpack_from("<IIII", data, 8)
-    return (data[:8] == b"ANDROID!" and header == 1584
-            and struct.unpack_from("<I", data, 40)[0] == 4
-            and (kernel > 0 if role == "boot" else kernel == 0 and ramdisk > 0)
-            and 4096 + ((kernel + 4095) & ~4095) + ramdisk <= len(data))
+    signature = struct.unpack_from("<I", data, 1580)[0]
+    end = 4096 + aligned(kernel, 4096) + aligned(ramdisk, 4096) + aligned(signature, 4096)
+    if not (data[:8] == b"ANDROID!" and header == 1584 and not any(data[24:40])
+            and struct.unpack_from("<I", data, 40)[0] == 4 and length % 4096 == 0
+            and end <= length and command_line(data[44:1580], candidate and role == "boot")):
+        return False
+    if role == "boot":
+        return kernel >= 1024 and not ramdisk and data[4610:4614] == b"HdrS"
+    return role == "init_boot" and not kernel and ramdisk >= 110 and any(data[4096:4096 + ramdisk])
 
 
-def check_slots(fd, parts):
+def bindings(model, key, data):
+    # The pinned toolkit supplies avbtool and OpenSSL. Never trust a key merely
+    # because the same disk supplied both a signature and a public key.
+    from vendor.avb import avbtool
+    require(check_header("vbmeta", data), "Malformed factory vbmeta")
+    header = avbtool.AvbVBMetaHeader(data[:256])
+    aux = 256 + header.authentication_data_block_size
+    start = aux + header.public_key_offset
+    require(header.algorithm_type == 2 and header.flags == 0 and header.public_key_size == 1032
+            and hashlib.sha256(data[start:start+1032]).hexdigest() == key
+            and avbtool.verify_vbmeta_signature(header, data), "Untrusted factory AVB signature")
+    start = aux + header.descriptors_offset
+    descriptors = avbtool.parse_descriptors(data[start:start + header.descriptors_size])
+    result = {}
+    for desc in descriptors:
+        if isinstance(desc, avbtool.AvbHashDescriptor):
+            require(desc.partition_name not in result, "Duplicate AVB binding")
+            result[desc.partition_name] = desc
+    for role in (*ROLES[:-1], "pvmfw"):
+        fingerprints = [d.value for d in descriptors if isinstance(d, avbtool.AvbPropertyDescriptor)
+                        and d.key == f"com.android.build.{role}.fingerprint"]
+        require(role in result and len(fingerprints) == 1
+                and f"/{model}/{model}:".encode() in fingerprints[0], f"Missing {model} AVB binding for {role}")
+    return result
+
+
+def check_slots(fd, parts, model, size):
+    key = reference(model, size)["avb_key_sha256"]
+    inactive(parts)
     digest = hashlib.sha256()
-    confirmed = False
-    for slot in ("a", "b"):
-        state = slot_state(parts[f"vbmeta_{slot}"]["attributes"])
-        confirmed |= bool(state["priority"] and state["successful"])
-        for role in ("boot", "init_boot", "vendor_boot", "vbmeta"):
-            name = f"{role}_{slot}"
-            part = parts[name]
+    for slot in "ab":
+        def payload(role):
+            part = parts[f"{role}_{slot}"]
             data = read_region(fd, part["start_lba"] * 512, part["size"])
-            require(check_header(role, data), f"Unexpected Android boot image in {name}")
             digest.update(data)
-    require(confirmed, "No confirmed factory boot slot")
+            return data
+
+        try:
+            signed = bindings(model, key, payload("vbmeta"))
+        except Exception as error:
+            raise RuntimeError(f"Factory AVB verification failed for slot {slot.upper()}") from error
+        for role in (*ROLES[:-1], "pvmfw"):
+            data = payload(role)
+            desc = signed[role]
+            require(desc.hash_algorithm in ("sha256", "sha512") and 0 < desc.image_size <= len(data)
+                    and hashlib.new(desc.hash_algorithm, desc.salt + data[:desc.image_size]).digest() == desc.digest,
+                    f"Corrupt factory image in {role}_{slot}")
+            if role != "pvmfw":
+                require(check_header(role, data) and struct.unpack_from(">Q", data, len(data)-52)[0] == desc.image_size,
+                        f"Unexpected Android boot image in {role}_{slot}")
     return digest.hexdigest()

@@ -14,10 +14,6 @@
   "ucm": "sof-soundwire/rt721.conf",
   "requires": "RT1320 calibration and SoundWire PCH DMIC routing",
   "model": "moonstone",
-  "disk_bytes": [
-    256060514304,
-    512110190592
-  ],
   "dmics": 2,
   "runtime_modules": [
     "intel_ish_ipc",

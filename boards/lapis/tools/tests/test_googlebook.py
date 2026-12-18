@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
 import json
 from pathlib import Path
-import subprocess
 import struct
+import subprocess
 import sys
-import uuid
 import tempfile
 import unittest
+import uuid
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -150,7 +150,7 @@ class Googlebook(unittest.TestCase):
         (self.dmi / "board_name").write_text("private")
         (self.root / "asound").mkdir()
         (self.root / "asound/cards").write_text(" 0 [private ]: sof-rt5682")
-        data = {"lspci": "00:02.0 0300: 8086:b090 (private)",
+        data = {"lsblk": None, "lspci": "00:02.0 0300: 8086:b090 (private)",
                 "lsusb": "Bus 001 Device 006: ID 18d1:5402 private",
                 "dmesg": "xe private\nprofile private"}
         with patch.object(diagnostics, "command", lambda cmd, *_: data[cmd]):
@@ -182,97 +182,174 @@ class Googlebook(unittest.TestCase):
 
     def test_exact_factory_layouts_and_installed_labels(self):
         template = (factory.HERE / "lapis-512gb.json").read_text()
-        (self.root / "lapis-512gb.json").write_text(template)
-        with patch.object(factory, "HERE", self.root):
-            for name, profile in googlebook.PROFILES.items():
-                (self.root / f"{name}.json").write_text(json.dumps(profile))
-                for size in (256060514304, 512110190592):
-                    gpt = Mock(disk_bytes=size)
-                    rows = json.loads(template)["partitions"]
-                    gpt.partitions.return_value = rows
-                    for part in rows:
-                        part["partuuid"] = f"00000000-0000-0000-0000-{part['index']:012d}"
-                        if size == 256060514304:
-                            if part["name"] == "userdata":
-                                part["size"] = 242370289152
-                            if part["name"] == "ota_recovery_b":
-                                part["start_lba"] -= 500097024
-                    factory.check_layout(name, gpt)
-                    # Pass the same entries through the actual dual-table parser on
-                    # a sparse disk, then damage only the backup entry array.
-                    last = size // 512 - 1
-                    header = [b"EFI PART", 0x10000, 92, 0, 0, 1, last, 34, last - 33,
-                              uuid.uuid4().bytes_le, 2, 128, 128, 0]
-                    entries = bytearray(16384)
-                    for part in rows:
-                        start = part["start_lba"]
-                        ENTRY.pack_into(entries, (part["index"] - 1) * 128,
-                                        uuid.UUID(part["type_guid"]).bytes_le,
-                                        uuid.UUID(part["partuuid"]).bytes_le, start,
-                                        start + part["size"] // 512 - 1, 0,
-                                        part["name"].encode("utf-16-le"))
-                    primary, backup = tables(header, entries, bytes(510) + b"\x55\xaa")
-                    with tempfile.TemporaryFile() as disk:
-                        disk.write(primary)
-                        disk.seek(size - len(backup))
-                        disk.write(backup)
-                        parsed = read_gpt(disk, size)
-                        factory.check_layout(name, parsed)
-                        disk.seek(size - len(backup))
-                        disk.write(b"\x00")
-                        with self.assertRaises(RuntimeError):
-                            read_gpt(disk, size)
-                    for part in rows:
-                        for field in ("index", "name", "type_guid", "start_lba", "size"):
-                            old = part[field]
-                            part[field] = None
-                            with self.assertRaises(RuntimeError):
-                                factory.check_layout(name, gpt)
-                            part[field] = old
-                    for part in rows:
-                        if part["name"].startswith("pvmfw_"):
-                            part["name"] = "factory_" + part["name"]
-                    with self.assertRaises(RuntimeError):
+        for name in ("lapis", "moonstone", "ruby"):
+            for size in (256060514304, 512110190592):
+                gpt = Mock(disk_bytes=size)
+                rows = json.loads(template)["partitions"]
+                gpt.partitions.return_value = rows
+                for part in rows:
+                    part["partuuid"] = f"00000000-0000-0000-0000-{part['index']:012d}"
+                    if size == 256060514304:
+                        if part["name"] == "userdata":
+                            part["size"] = 242370289152
+                        if part["name"] == "ota_recovery_b":
+                            part["start_lba"] -= 500097024
+                if name == "moonstone" or size != 512110190592:
+                    with self.assertRaisesRegex(RuntimeError, factory.UNCONFIRMED):
                         factory.check_layout(name, gpt)
-                    factory.check_layout(name, gpt, installed=True)
-                    rows.pop()
+                    continue
+                factory.check_layout(name, gpt)
+                # Pass the same entries through the actual dual-table parser on
+                # a sparse disk, then damage only the backup entry array.
+                last = size // 512 - 1
+                header = [b"EFI PART", 0x10000, 92, 0, 0, 1, last, 34, last - 33,
+                          uuid.uuid4().bytes_le, 2, 128, 128, 0]
+                entries = bytearray(16384)
+                for part in rows:
+                    start = part["start_lba"]
+                    ENTRY.pack_into(entries, (part["index"] - 1) * 128,
+                                    uuid.UUID(part["type_guid"]).bytes_le,
+                                    uuid.UUID(part["partuuid"]).bytes_le, start,
+                                    start + part["size"] // 512 - 1, 0,
+                                    part["name"].encode("utf-16-le"))
+                primary, backup = tables(header, entries, bytes(510) + b"\x55\xaa")
+                with tempfile.TemporaryFile() as disk:
+                    disk.write(primary)
+                    disk.seek(size - len(backup))
+                    disk.write(backup)
+                    parsed = read_gpt(disk, size)
+                    factory.check_layout(name, parsed)
+                    disk.seek(size - len(backup))
+                    disk.write(b"\x00")
                     with self.assertRaises(RuntimeError):
-                        factory.check_layout(name, gpt, installed=True)
+                        read_gpt(disk, size)
+                for part in rows:
+                    for field in ("index", "name", "type_guid", "start_lba", "size"):
+                        old = part[field]
+                        part[field] = None
+                        with self.assertRaises(RuntimeError):
+                            factory.check_layout(name, gpt)
+                        part[field] = old
+                for part in rows:
+                    if part["name"].startswith("pvmfw_"):
+                        part["name"] = "factory_" + part["name"]
+                with self.assertRaises(RuntimeError):
+                    factory.check_layout(name, gpt)
+                factory.check_layout(name, gpt, installed=True)
+                rows.pop()
+                with self.assertRaises(RuntimeError):
+                    factory.check_layout(name, gpt, installed=True)
 
-    def test_both_android_slots_required_and_rechecked(self):
-        parts, images = {}, {}
-        for suffix in ("a", "b"):
-            for role in ("boot", "init_boot", "vbmeta", "vendor_boot"):
-                image = bytearray(8192)
-                if role == "vbmeta":
-                    struct.pack_into(">4sIIQQ", image, 0, b"AVB0", 1, 0, 64, 64)
-                elif role == "vendor_boot":
-                    struct.pack_into("<8sII", image, 0, b"VNDRBOOT", 4, 4096)
-                    struct.pack_into("<I", image, 2096, 2128)
-                else:
-                    struct.pack_into("<8sIIII", image, 0, b"ANDROID!", int(role == "boot"),
-                                     int(role == "init_boot"), 0, 1584)
-                    struct.pack_into("<I", image, 40, 4)
-                start = len(parts) * 16
-                parts[f"{role}_{suffix}"] = dict(start_lba=start, size=len(image), attributes=0)
-                images[start * 512] = image
-        with patch.object(factory, "read_region", lambda fd, start, size: images[start]):
-            with self.assertRaisesRegex(RuntimeError, "confirmed"):
-                factory.check_slots(0, parts)
-            parts["vbmeta_a"]["attributes"] = (1 << 56) | (15 << 48)
-            digest = factory.check_slots(0, parts)
-            for image in images.values():
-                image[0] ^= 1
-                with self.assertRaisesRegex(RuntimeError, "Android"):
-                    factory.check_slots(0, parts)
-                image[0] ^= 1
-            image[-1] ^= 1
-            self.assertNotEqual(factory.check_slots(0, parts), digest)
-            for model in factory.MODELS:
-                target = Mock(model=model, slots=digest, parts=parts, path=Path("/dev/null"))
-                with patch.object(install, "read_tables", return_value=target.gpt), patch.object(
-                        install, "board", return_value=model), patch.object(
-                        install, "identity", return_value=target.seq), patch.object(
-                        install, "part_identity", return_value="userdata"), open("/dev/null") as fd:
-                    with self.assertRaisesRegex(RuntimeError, "diagnostics"):
-                        install.recheck_factory(target, fd.fileno(), "userdata")
+    def test_only_the_lower_priority_slot_can_be_written(self):
+        for a, b, slot in ((15, 0, "b"), (0, 15, "a"), (14, 15, "a"), (15, 14, "b")):
+            parts = {f"vbmeta_{name}": {"attributes": (priority << 48) | ((1 << 56) if priority else 0)}
+                     for name, priority in zip("ab", (a, b))}
+            self.assertEqual(factory.inactive(parts), slot)
+            for bad in (0, (1 << 52) | (15 << 48), (15 << 48) | (1 << 56)):
+                for row in parts.values():
+                    row["attributes"] = bad
+                with self.assertRaises(RuntimeError):
+                    factory.inactive(parts)
+
+    def test_reject_empty_or_out_of_bounds_android_images(self):
+        for role in factory.ROLES:
+            image = bytearray(8192)
+            if role == "vbmeta":
+                struct.pack_into(">4sIIQQ", image, 0, b"AVB0", 1, 0, 64, 64)
+            elif role == "vendor_boot":
+                struct.pack_into("<8sII", image, 0, b"VNDRBOOT", 4, 4096)
+                struct.pack_into("<I", image, 2096, 2128)
+            else:
+                struct.pack_into("<8sIIII", image, 0, b"ANDROID!", int(role == "boot"),
+                                 int(role == "init_boot"), 0, 1584)
+                struct.pack_into("<I", image, 40, 4)
+            self.assertFalse(factory.check_header(role, image))
+            self.assertFalse(factory.check_header(role, image[:-1]))
+
+    def test_first_boot_identity_is_mandatory(self):
+        import runpy
+        verify = runpy.run_path(str(build_live.ROOT / "installer/target/usr/lib/enzimos-lapis/identity.py"))["verify"]
+        confirm = runpy.run_path(str(factory.HERE / "confirm-slot.py"))["verify_identity"]
+        (self.root / "detect.sh").write_text('echo ruby')
+        trial = dict(model="ruby", slot="b", luks="test")
+        (self.root / "trial.json").write_text(json.dumps(trial))
+        tokens = ["enzimos.googlebook=ruby", "enzimos.lapis-slot-b=test"]
+        for marker in (None, "lapis", "ruby"):
+            if marker:
+                (self.root / "installed-board").write_text(marker)
+            if marker == "ruby":
+                self.assertEqual(verify(self.root, self.root, tokens), marker)
+                self.assertEqual(confirm(trial, tokens, self.root), ("ruby", "b", False))
+                tokens.pop(0)
+            with self.assertRaises((OSError, RuntimeError)):
+                verify(self.root, self.root, tokens)
+            with self.assertRaises((OSError, RuntimeError)):
+                confirm(trial, tokens, self.root)
+
+    def test_update_refuses_relocated_partition_before_writing(self):
+        import runpy
+        publish = runpy.run_path(str(build_live.ROOT / "republisher/slots.py"))["publish"]
+        review = Mock(primary=b"old", secondary=b"old")
+        changed = Mock(primary=b"new", secondary=b"new")
+        with patch("slot.read_tables", return_value=changed), patch("os.pwrite") as write:
+            with self.assertRaisesRegex(RuntimeError, "GPT changed"):
+                publish(0, review, "a", {}, None, None, None, None)
+            write.assert_not_called()
+
+    def test_geometry_drops_nonfactory_identifiers(self):
+        row = dict(partn=1, start=2048, size=8192, partlabel="private", parttype="private")
+        disk = {"name": "nvme0n1", "size": 512110190592, "log-sec": 512, "children": [row]}
+        result = diagnostics.geometry(json.dumps({"blockdevices": [disk]}))
+        self.assertNotIn("private", json.dumps(result))
+        self.assertEqual(result["partitions"][0]["start_lba"], 2048)
+        self.assertEqual(diagnostics.geometry(None), "unreadable")
+
+    def test_drift_after_loader_check_and_between_writes(self):
+        import runpy
+        publish = runpy.run_path(str(build_live.ROOT / "republisher/slots.py"))["publish"]
+        from hashlib import sha256
+        images = {}
+        entries = []
+        for n, role in enumerate(factory.ROLES):
+            images[role] = self.root / role
+            images[role].write_bytes(b"candidate")
+            for slot in "ab":
+                entries.append(dict(name=f"{role}_{slot}", start_lba=64 + n, size=9,
+                                    type_guid=install.ANDROID_VBMETA if role == "vbmeta" else install.LINUX_DATA,
+                                    attributes=((15 << 48) | (1 << 56)) if slot == "a" else 0))
+        review = Mock(primary=b"original", secondary=b"original")
+        review.partitions.return_value = entries
+        for cut, count in (("validated", 0), ("before-init_boot", 1)):
+            changed = Mock(primary=review.primary, secondary=review.secondary)
+            def checkpoint(phase):
+                if phase == cut:
+                    changed.primary = b"relocated"
+            with patch("slot.read_tables", return_value=changed), patch.dict(publish.__globals__, {
+                "validate_images": lambda *_: {role: sha256(b"candidate").hexdigest() for role in images},
+                "load_fixture": lambda *_: "", "write_region": (write := Mock()),
+                "read_region": lambda *_: b"candidate",
+            }):
+                with self.assertRaisesRegex(RuntimeError, "GPT changed"):
+                    publish(0, review, "a", images, None, None, None, checkpoint)
+                self.assertEqual(write.call_count, count)
+
+    def test_change_during_backup_gpt_stops_before_next_sector(self):
+        import os
+        import slot
+        primary = bytes(34 * 512)
+        backup = bytes(33 * 512)
+        size = 1024 * 1024
+        original = Mock(disk_bytes=size, primary=primary, secondary=backup)
+        with tempfile.TemporaryFile() as disk:
+            disk.truncate(size)
+            fd = disk.fileno()
+            writes = []
+            def change_primary(handle, offset, data):
+                writes.append(offset)
+                os.pwrite(handle, data, offset)
+                os.pwrite(handle, b"changed", 1024)
+            with patch.object(slot, "read_tables", return_value=original), patch.object(
+                    slot, "write_region", side_effect=change_primary):
+                with self.assertRaisesRegex(RuntimeError, "during publication"):
+                    slot.publish_tables(fd, original, primary, bytes([1]) * len(backup))
+            self.assertEqual(writes, [size - len(backup)])

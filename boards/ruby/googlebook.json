@@ -9,10 +9,6 @@
   "ucm": "sof-rt5682",
   "requires": "TAS2563 tuning and per-speaker VPD calibration",
   "model": "ruby",
-  "disk_bytes": [
-    256060514304,
-    512110190592
-  ],
   "dmics": 4,
   "runtime_modules": [
     "cros_kbd_led_backlight"

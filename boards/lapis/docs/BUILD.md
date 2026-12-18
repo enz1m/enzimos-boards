@@ -30,7 +30,7 @@ the resulting binary's absolute path. The overlay supplies board disk
 admission and the install backend. The Rust patch keeps the shared pages
 and answer stream. A live-only preview can omit `--installer-ui`.
 
-For three-model installation media set `RUBY_DRIVERS` and pass `--ruby-drivers DIR`. Put
+For media including Ruby installation set `RUBY_DRIVERS` and pass `--ruby-drivers DIR`. Put
 `libfprint-tod-enzimos-1.94.100-1-x86_64.pkg.tar.zst` and
 `enzimos-driver-fpmcu-tod-0.1.0-6-x86_64.pkg.tar.zst` with their detached
 `.sig` files in DIR. The builder checks archive signatures and metadata.

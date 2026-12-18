@@ -31,6 +31,39 @@ def ids(output, pattern):
     return sorted(re.findall(pattern, output, re.M)) if output is not None else UNREADABLE
 
 
+# Restrict partition labels and type GUIDs to public factory values. Never
+# export arbitrary labels, disk names, UUIDs, serials or mount locations.
+LABELS = set("""userdata KERN-A super KERN-B ROOT-B KERN-C ROOT-C OEM ota_recovery_a
+ota_recovery_b EFI-SYSTEM boot_a boot_b vbmeta_a vbmeta_b metadata init_boot_a
+init_boot_b vendor_boot_a vendor_boot_b pvmfw_a pvmfw_b misc RWFW-A RWFW-B
+recovery_a recovery_b desktop_security_persist desktop_security_storage frp_persist""".split())
+TYPES = {
+    "0fc63daf-8483-4772-8e79-3d69d8477de4",
+    "88434509-d9d1-487d-b82c-15ef964cbd4b",
+    "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+    "cab6e88e-abf3-4102-a07a-d4bb9be3c1d3",
+}
+
+
+def geometry(raw):
+    try:
+        disks = [row for row in json.loads(raw)["blockdevices"]
+                 if re.fullmatch(r"nvme[0-9]+n[0-9]+", row["name"])]
+        if len(disks) != 1:
+            return UNREADABLE
+        disk = disks[0]
+        parts = []
+        for row in disk["children"]:
+            name, guid = row["partlabel"], row["parttype"]
+            parts.append({"index": int(row["partn"]), "start_lba": int(row["start"]),
+                          "size": int(row["size"]), "name": name if name in LABELS else "unknown",
+                          "type_guid": guid if guid in TYPES else "unknown"})
+        return {"disk_bytes": int(disk["size"]), "sector_bytes": int(disk["log-sec"]),
+                "partitions": sorted(parts, key=lambda row: row["index"])}
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return UNREADABLE
+
+
 def summary(sys=Path("/sys"), proc=Path("/proc")):
     dmi = sys / "class/dmi/id"
     vendor = read(dmi / "sys_vendor")
@@ -58,6 +91,8 @@ def summary(sys=Path("/sys"), proc=Path("/proc")):
         return value if google and value in names else "unknown"
 
     return {
+        "nvme_layout": geometry(command("lsblk", "--json", "--bytes", "--output",
+                                        "NAME,SIZE,LOG-SEC,PARTN,START,PARTLABEL,PARTTYPE")),
         "vendor": UNREADABLE if vendor is None else "Google" if google else "other",
         "product": model(product),
         "board": model(board),
