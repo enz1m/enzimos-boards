@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import uuid
+import live_ramdisk
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
@@ -22,7 +23,9 @@ CMDLINE = (
     "rd.systemd.wants=enzimos-live-root.service systemd.firstboot=no "
     "modprobe.blacklist=xe,snd_sof_pci_intel_ptl snd_intel_dspcfg.dsp_driver=3 "
     "snd_intel_sdw_acpi.sdw_link_mask=0xF mem_sleep_default=s2idle "
-    "console=tty0 systemd.log_color=no panic=30"
+    "console=tty0 systemd.log_color=no panic=30 quiet splash plymouth.ignore-serial-consoles "
+    "loglevel=2 rd.systemd.show_status=error systemd.show_status=error "
+    "vt.global_cursor_default=0 fbcon=vc:2-62,nodefer"
 )
 MIB = 1024**2
 VBMETA = "88434509-d9d1-487d-b82c-15ef964cbd4b"
@@ -44,6 +47,9 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, unlock
                 files.setdefault(parent.as_posix(), (0o40755, b""))
         files[destination] = (mode, source.read_bytes())
 
+    emergency = "etc/systemd/system/emergency.service.d/50-boot-console.conf"
+    add(ROOT / "installer/target" / emergency, emergency)
+    add(ROOT / "installer/target" / emergency, "usr/lib/enzimos-lapis/root/" + emergency)
     add(ROOT / "live/20-lapis-layer.conf",
         "etc/systemd/system/enzimos-live-root.service.d/20-lapis-layer.conf")
     add(ROOT / "live/stage.sh", "usr/lib/enzimos-lapis/stage.sh")
@@ -54,20 +60,23 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, unlock
         for path in sorted(tree.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
                 add(path, f"usr/lib/enzimos-lapis/{path.relative_to(ROOT / 'live')}")
+    packed = {}
     if installer_ui:
         add_installer(files, add, installer_ui, kit, output.parent, updates, unlock)
-
+        packed = live_ramdisk.split_payload(files, archive, output.parent / "payload.cpio")
     with stock.open("rb") as source, output.open("xb") as dest:
         shutil.copyfileobj(source, dest)
         dest.write(bytes(-dest.tell() % 4))
         dest.write(archive(files))
-    return files
+    return files, packed
 
 
 def add_installer(files, add, installer_ui, kit, work, updates, unlock):
     prefix = "usr/lib/enzimos-lapis"
     overlay = f"{prefix}/installer"
     runtime = f"{overlay}/{prefix}"
+    add(ROOT / "installer/require-staging.conf",
+        "etc/systemd/system/initrd-switch-root.service.d/50-require-staging.conf")
     add(ROOT / "live/stage.sh", f"{prefix}/preview-stage.sh")
     add(ROOT / "installer/stage.sh", f"{prefix}/stage.sh")
     if unlock is not None:
@@ -165,7 +174,7 @@ def build_boot_set(kernel, initrd, work, vendor, key, archive, run):
     return boot, init_boot, vendor_boot, vbmeta, misc
 
 
-def write_disk(image, iso, boot_set, gpt):
+def write_disk(image, iso, boot_set, gpt, payload):
     entries = bytearray(128 * 128)
     cursor = MIB
     parts = [(iso, "ISO9660", BASIC_DATA, 0)]
@@ -174,6 +183,9 @@ def write_disk(image, iso, boot_set, gpt):
             parts.append((path, path.stem, VBMETA, (15 << 48) | (1 << 56)))
         else:
             parts.append((path, path.stem, LINUX_DATA, 0))
+
+    if payload:
+        parts.append((payload, "ENZIMOS_PAYLOAD", LINUX_DATA, 0))
 
     with image.open("xb") as out:
         for index, (source, name, kind, attributes) in enumerate(parts):
@@ -251,7 +263,10 @@ def main():
     initrd = work / "live-initramfs.img"
     run(["xorriso", "-osirrox", "on", "-indev", iso,
          "-extract", "/boot/vmlinuz-linux", kernel,
-         "-extract", "/boot/enzimos-live.img", stock])
+         "-extract", "/boot/enzimos-live.img", stock,
+         "-extract", "/enzimos/live.sfs", work / "live.sfs"])
+    live_ramdisk.prepare(stock, work / "live.sfs")
+    (work / "live.sfs").unlink()
     require(sha256(kernel) == KERNEL_HASH, "Unexpected kernel in ISO")
     installer_ui = args.installer_ui.resolve() if args.installer_ui else None
     if installer_ui:
@@ -282,15 +297,16 @@ def main():
         delta["packages"] = package_gate.extract(args.lapis_update_runtime, args.archive_keyring,
                                                   source, update_runtime.BINARIES)
         update_bundle = (source, {name: sha256(source / name) for name in delta["paths"]}, delta)
-    files = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle, args.unlock)
+    files, packed = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle, args.unlock)
     if installer_ui:
         helper = "usr/lib/enzimos-lapis/installer/usr/lib/enzimos-lapis/target/usr/lib/enzimos-lapis/unlock"
         require(hashlib.sha256(files[helper][1]).hexdigest() == args.unlock_sha256,
                 "Disk unlock helper changed during assembly")
     boot_set = build_boot_set(kernel, initrd, work, kit / "vendor", key, archive, run)
-    parts = write_disk(output, iso, boot_set, gpt)
+    payload = work / "payload.cpio" if packed else None
+    parts = write_disk(output, iso, boot_set, gpt, payload)
     verify_disk(output, parts, ISO_HASH, KERNEL_HASH, CMDLINE, stock, boot_set, files, archive,
-                args.installer_sha256, update_bundle)
+                args.installer_sha256, update_bundle, packed)
     revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
     require(not subprocess.check_output(["git", "-C", ROOT, "status", "--porcelain", "--", "."]),
             "Uncommitted board sources")

@@ -12,12 +12,36 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def verify_inventory(entries, builtin):
+    require(entries.get("init") == (0o120777, b"usr/lib/systemd/systemd"), "Wrong init")
+    for path in ("usr/share/terminfo/l/linux", "usr/lib/libncursesw.so.6",
+                 "usr/lib/systemd/systemd", "usr/lib/enzimos-live/live-root.sh",
+                 "usr/lib/enzimos-lapis/stage.sh", "usr/lib/plymouth/script.so",
+                 "usr/lib/plymouth/renderers/drm.so", "usr/share/plymouth/themes/enzimos/enzimos.script",
+                 "etc/systemd/system/emergency.service.d/50-boot-console.conf"):
+        require(entries.get(path, (0, b""))[1], f"Missing boot file: {path}")
+    for name in ("bash", "sh", "busybox", "chvt", "setterm", "plymouth", "plymouthd", "blkid", "mount",
+                 "lsblk", "cp", "bsdtar", "sha256sum", "chroot", "touch", "udevadm", "seq"):
+        mode, body = entries.get("usr/bin/" + name, (0, b""))
+        require(mode & 0o111 and body, f"Missing boot executable: {name}")
+    paths = [path for path in entries if path.startswith("usr/lib/modules/") and entries[path][1]]
+    drivers = {Path(path).name.split(".ko")[0].replace("-", "_")
+               for path in paths + builtin.splitlines() if ".ko" in path}
+    required = set("coreboot_table framebuffer_coreboot corebootdrm xhci_pci usb_storage uas "
+                   "sd_mod nvme vmd loop squashfs overlay i8042 atkbd usbhid hid_generic cros_ec "
+                   "cros_ec_keyb cros_ec_lpcs cros_ec_proto matrix_keymap intel_quicki2c "
+                   "intel_thc hid_multitouch".split())
+    require(not required - drivers, f"Missing boot drivers: {sorted(required - drivers)}")
+
+
 def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, files, archive,
-                installer_hash, updates):
+                installer_hash, updates, packed):
     from lapis.cpio import members
 
-    require([part["name"] for part in parts] == ["ISO9660", "boot_a", "init_boot_a",
-                                                 "vendor_boot_a", "vbmeta_a", "misc"], "GPT layout")
+    names = ["ISO9660", "boot_a", "init_boot_a", "vendor_boot_a", "vbmeta_a", "misc"]
+    if packed:
+        names.append("ENZIMOS_PAYLOAD")
+    require([part["name"] for part in parts] == names, "GPT layout")
     with image.open("rb") as stream:
         for index, part in enumerate(parts):
             stream.seek(512 * part["start_lba"])
@@ -29,7 +53,13 @@ def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, f
                 actual.update(chunk)
                 remaining -= len(chunk)
             expected = iso_hash
-            if index:
+            if index == 6:
+                expected = hashlib.sha256(archive(packed)).hexdigest()
+                prefix = "usr/lib/enzimos-lapis/"
+                require(files[prefix + "payload.sha256"][1] == f"{expected}  payload.cpio\n".encode()
+                        and int(files[prefix + "payload.size"][1]) == part["size"],
+                        "Installer payload binding mismatch")
+            elif index:
                 with boot_set[index - 1].open("rb") as source:
                     expected = hashlib.file_digest(source, "sha256").hexdigest()
             require(actual.hexdigest() == expected, f"Partition mismatch: {part['name']}")
@@ -58,6 +88,12 @@ def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, f
     overlay = ramdisk[len(prefix):]
     actual, _ = members(overlay)
     require(actual == files and archive(actual) == overlay, "Malformed or duplicate overlay entries")
+    early, end = members(ramdisk)
+    compressed = ramdisk[end:stock.stat().st_size].lstrip(b"\0")
+    main, _ = members(subprocess.check_output(["zstd", "-dc"], input=compressed))
+    builtin, = (stock.parent / "module-index/lib/modules").glob("*/modules.builtin")
+    verify_inventory(early | main | actual, builtin.read_text())
+    actual.update(packed)
     for path in actual:
         require(not any(term in path for term in ("authorized_keys", "sshd.service", "debug_shell",
                                                   "01-enzimos-lapis-runtime")), f"Forbidden entry: {path}")
