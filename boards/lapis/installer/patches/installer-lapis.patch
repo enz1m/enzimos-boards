@@ -251,7 +251,7 @@ index ce352a7..fde3436 100644
          match step {
              Step::Network if self.network_busy => Some("Please wait for the connection check."),
              Step::Disk => match self.disk.map(|i| &self.disks[i]) {
-+                None if system::lapis_mode() => Some("No supported Googlebook factory disk found."),
++                None if system::lapis_mode() && self.disks.is_empty() => Some("Googlebook disk unavailable"),
                  None => Some("Choose the disk to install on."),
                  Some(d) if !d.large_enough() => Some("That disk is too small."),
 +                _ if system::lapis_mode() => None,
@@ -344,7 +344,14 @@ index 9ae580d..ffabdae 100644
                  app.tr("Install Alongside")
              } else {
                  app.tr("Erase Disk & Install")
-@@ -552,0 +555,14 @@
+@@ -522,3 +524,3 @@
+-    if uefi {
++    if uefi && !system::lapis_mode() {
+         storage = storage.push(
+             enz_preferences_row(app.tr("Startup"))
+@@ -551,4 +553,18 @@
+         ));
+     }
 +    if system::lapis_mode() {
 +        let missing = std::fs::read("/run/enzimos-lapis/target.json")
 +            .ok()
@@ -359,6 +366,8 @@ index 9ae580d..ffabdae 100644
 +        }
 +        page = page.push(install_warning("Erase the entire internal disk".to_owned(), warning, true));
 +    }
+     // The erase warning sits beside the install button; installing alongside
+     // gets a notice here.
 diff --git a/src/view/forms.rs b/src/view/forms.rs
 index d1f4447..6a5deb2 100644
 --- a/src/view/forms.rs
