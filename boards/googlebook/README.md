@@ -1,4 +1,4 @@
-# Googlebook live previews
+# Intel Googlebook installation and preview
 
 Use the [Lapis builder](../lapis/docs/BUILD.md) and its pinned toolkit.
 Omit the installer and runtime options for community USB testing. The same
@@ -6,18 +6,27 @@ Panther Lake live ramdisk contains the union of input modules. Its stage
 script selects one overlay before switching root. The installed Lapis
 module list, wake rules, slot publisher and repository stay board-specific.
 
-| Board | Status | Preview policy |
+| Board | Status | Installation policy |
 | --- | --- | --- |
 | [Lapis](../lapis/) | Reviewed 512 GB layout | Original Xe and Cirrus SoundWire configuration |
 | [Moonstone](../moonstone/googlebook.json) | community-test needed | Single Xe load with PSR disabled, I²C HID and ELAN input |
 | [Ruby](../ruby/googlebook.json) | community-test needed | Single Xe load with default power management and I²C HID |
 
-The two previews bypass the installer payload even on installation media.
-The backend independently requires Lapis before disk selection and writes.
-Keep the previews in SDR. The topology is selected in modprobe configuration
-but SOF autoload stays blocked. The UCM entries describe required profiles,
-not supplied calibration. Do not bind the amps until routing and the device's
-own tuning have been validated. Never copy calibration from another unit.
+Installation media support all three verified boards. For Moonstone and Ruby
+the installer requires a factory GPT that matches the 512 GB reference or its
+256 GB geometry, including all 30 entries, plus two intact Android v4 slot
+sets. A resized disk, an empty slot or a conflicting identity stops installation.
+The 512 GB Ruby reference matches the community survey. The other geometries
+are acceptance criteria awaiting factory captures. Never repartition to pass.
+An install formats userdata and replaces slot A. Make separate recovery media
+with [Google's instructions](https://support.google.com/googlebook/answer/17452429?hl=en)
+using the exact model before unlocking. Recovery wipes the drive.
+
+Both new profiles use SDR and start SOF after Xe. Moonstone selects the
+RT721/RT1320 SoundWire topology and sensor drivers. Ruby includes the
+[community UCM files](https://github.com/nbarrios/lenovo-googlebook-ruby-cachyos/tree/7019334aefd3d1aa58a572555f85462a655cbdfd/assets/installed/ucm2/sof-rt5682)
+without the optional DAX extension. Audio may require factory firmware and
+per-unit tuning. Never reuse another unit's calibration.
 
 Check display handoff, keyboard, touch, wireless and lid resume on external
 media before qualifying a layout. Save the output of `googlebook-diagnostics`
@@ -43,5 +52,5 @@ A preview-only image can still start a restricted demo on unknown hardware.
 The signed base contains a generic installer. Before switching root, every
 preview removes its native backend, package worker, command wrappers and
 live sudo grant from the active filesystem. The replacement selector starts
-only the unprivileged UI. The Lapis installation path requires another
+only the unprivileged UI. The installation path requires another
 identity check and restores the board-specific helper and limited grant.

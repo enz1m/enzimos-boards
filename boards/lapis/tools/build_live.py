@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT / "migration"))
 import package_gate
 
 
-def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
+def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, ruby_drivers=()):
     files = {}
 
     def add(source, destination, mode=0o100644):
@@ -60,10 +60,12 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
         for path in sorted(tree.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
                 add(path, f"usr/lib/enzimos-lapis/{path.relative_to(ROOT / 'live')}")
-    googlebook.add_previews(add, files)
+    googlebook.add_overlays(add, files)
     packed = {}
     if installer_ui:
         add_installer(files, add, installer_ui, kit, output.parent, updates)
+        for path in ruby_drivers:
+            add(path, f"usr/lib/enzimos-lapis/installer/usr/lib/enzimos-lapis/ruby-drivers/{path.name}")
         packed = live_ramdisk.split_payload(files, archive, output.parent / "payload.cpio")
     else:
         add(ROOT / "live/require-preview.conf",
@@ -80,6 +82,7 @@ def add_installer(files, add, installer_ui, kit, work, updates):
     overlay = f"{prefix}/installer"
     runtime = f"{overlay}/{prefix}"
     add(googlebook.SHARED / "detect.sh", f"{runtime}/detect.sh")
+    googlebook.add_targets(add, files, runtime)
     add(ROOT / "installer/require-staging.conf",
         "etc/systemd/system/initrd-switch-root.service.d/50-require-staging.conf")
     add(ROOT / "live/stage.sh", f"{prefix}/preview-stage.sh")
@@ -233,6 +236,7 @@ def main():
     parser.add_argument("--installer-ui", type=Path, help="Patched lapis installer executable")
     parser.add_argument("--lapis-update-runtime", type=Path,
                         help="Directory holding the signed board repository")
+    parser.add_argument("--ruby-drivers", type=Path, help="Signed Ruby fingerprint package directory")
     parser.add_argument("--archive-keyring", type=Path)
     parser.add_argument("--base-receipt", type=Path)
     parser.add_argument("--installer-sha256")
@@ -295,7 +299,22 @@ def main():
         delta["packages"] = package_gate.extract(args.lapis_update_runtime, args.archive_keyring,
                                                   source, update_runtime.BINARIES)
         update_bundle = (source, {name: sha256(source / name) for name in delta["paths"]}, delta)
-    files, packed = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle)
+    drivers = []
+    if args.ruby_drivers:
+        require(update_bundle, "Ruby packages require installation media and an archive keyring")
+        import factory
+        for filename in factory.RUBY_PACKAGES:
+            package = args.ruby_drivers.resolve() / filename
+            signature = package.with_suffix(".zst.sig")
+            require_regular(package)
+            require_regular(signature)
+            run(["gpgv", "--keyring", args.archive_keyring.resolve(), signature, package])
+            metadata = subprocess.check_output(["bsdtar", "-xOf", package, ".PKGINFO"], text=True).splitlines()
+            name, version, release, _ = filename.rsplit("-", 3)
+            require(f"pkgname = {name}" in metadata and f"pkgver = {version}-{release}" in metadata
+                    and "arch = x86_64" in metadata, "Unexpected Ruby driver archive")
+            drivers.extend((package, signature))
+    files, packed = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle, drivers)
     boot_set = build_boot_set(kernel, initrd, work, kit / "vendor", key, archive, run)
     payload = work / "payload.cpio" if packed else None
     parts = write_disk(output, iso, boot_set, gpt, payload)

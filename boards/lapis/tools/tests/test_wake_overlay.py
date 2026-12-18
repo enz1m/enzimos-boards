@@ -35,9 +35,17 @@ class WakeOverlay(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
 
+            package = root / "driver.pkg.tar.zst"
+            signature = package.with_suffix(".zst.sig")
+            package.write_bytes(b"test package")
+            signature.write_bytes(b"test signature")
             with patch.object(build_live.subprocess, "run"):
                 files, packed = build_live.stage_initrd(stock, root / "live.img", archive,
-                                                        root / "installer", kit, None)
+                                                        root / "installer", kit, None,
+                                                        (package, signature))
+            drivers = f"{prefix}/installer/{prefix}/ruby-drivers"
+            self.assertEqual(packed[f"{drivers}/{package.name}"][1], package.read_bytes())
+            self.assertEqual(files[f"{drivers}/{signature.name}"][1], signature.read_bytes())
             self.assertEqual(files[f"{prefix}/board/{rule}"], expected)
             self.assertEqual(files[f"{prefix}/installer/{prefix}/target/{rule}"], expected)
             graphics = "etc/systemd/system/enzimos-lapis-graphics.service.d/10-installed.conf"
@@ -50,6 +58,16 @@ class WakeOverlay(unittest.TestCase):
             self.assertIn(b"After=enzimos-lapis-graphics.service", files[f"{target}/{audio}"][1])
             self.assertIn(b"Wants=enzimos-lapis-audio.service", files[f"{target}/{graphics}"][1])
             self.assertIn(b"ExecStartPost=\n", files[f"{target}/{graphics}"][1])
+            for model in ("moonstone", "ruby"):
+                dest = f"{target}-{model}"
+                self.assertNotIn(f"{dest}/{rule}", files)
+                self.assertNotIn(b"ExecCondition=", files[f"{dest}/{audio}"][1])
+                mk = files[f"{dest}/{prefix}/mkinitcpio.conf"][1].decode()
+                for module in ("nvme", "vmd", "usbhid", "atkbd", "cros_ec_keyb", "i2c_hid_acpi"):
+                    self.assertIn(module, mk.split("MODULES=(")[1].split(")")[0].split())
+                self.assertIn(f"{dest}/etc/enzimos-googlebook.json", files)
+                self.assertFalse(any(path.startswith(dest + "/") and path.endswith("/30-lapis.conf")
+                                     for path in files))
             ui = f"{prefix}/installer/{prefix}/installer-ui.zst"
             payload = root / "payload.cpio"
             self.assertNotIn(ui, files)

@@ -70,10 +70,17 @@ def running_slot():
 
 
 def running_disk():
-    dmi = Path("/sys/class/dmi/id")
-    require((dmi / "sys_vendor").read_text().strip() == "Google" and
-            (dmi / "product_name").read_text().strip() == "Lapis" and
-            not Path("/sys/firmware/efi").exists(), "Expected an installed lapis depthcharge system")
+    marker = RUNTIME / "installed-board"
+    if marker.exists():
+        model = marker.read_text().strip()
+        require(model in ("moonstone", "ruby") and
+                output(["/usr/bin/bash", RUNTIME / "detect.sh"]) == model,
+                "Installed Googlebook and firmware disagree")
+    else:
+        dmi = Path("/sys/class/dmi/id")
+        require((dmi / "sys_vendor").read_text().strip() == "Google" and
+                (dmi / "product_name").read_text().strip() == "Lapis" and
+                not Path("/sys/firmware/efi").exists(), "Expected an installed lapis depthcharge system")
     require(mount_value("/", "FSTYPE") == "btrfs" and
             Path(mount_value("/", "SOURCE").split("[", 1)[0]).resolve() == MAPPER.resolve(strict=True),
             "Running root does not match the lapis LUKS mapper")
@@ -104,6 +111,10 @@ def locked_disk(*, readonly=False):
             size = int(output(["blockdev", "--getsize64", disk]))
             require(stat.S_ISBLK(info.st_mode) and info.st_rdev == disk.stat().st_rdev, "NVMe identity changed")
             gpt = read_tables(fd, size)
+            marker = RUNTIME / "installed-board"
+            if marker.exists():
+                import factory
+                factory.check_layout(marker.read_text().strip(), gpt, installed=True)
             require(f"{disk.name}p{layout(gpt)['userdata']['index']}" == userdata, "LUKS mapper is not GPT userdata")
             yield fd, size, gpt
         finally:

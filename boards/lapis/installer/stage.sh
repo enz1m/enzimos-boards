@@ -10,13 +10,7 @@ base=/usr/lib/enzimos-lapis
 diagnostic "board identification failed"
 model=$(/usr/bin/bash "$base/detect.sh")
 case $model in
-    lapis) ;;
-    moonstone|ruby)
-        /usr/bin/bash "$base/preview-stage.sh"
-        rm -f /run/installer-error
-        touch /run/installer-ready
-        exit 0
-        ;;
+    lapis|moonstone|ruby) ;;
     *) exit 1 ;;
 esac
 
@@ -35,7 +29,7 @@ diagnostic "payload could not be read"
     diagnostic "payload checksum mismatch"
     sha256sum -c "$base/payload.sha256"
     diagnostic "installer staging failed"
-    /usr/bin/bash "$base/preview-stage.sh" --install-lapis
+    /usr/bin/bash "$base/preview-stage.sh" --install "$model"
     cp -a "$base/installer/." /sysroot/
     LC_ALL=C bsdtar -xpf payload.cpio -C /sysroot --strip-components 4
     rm -f payload.cpio

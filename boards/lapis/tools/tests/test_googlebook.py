@@ -2,19 +2,24 @@
 import json
 from pathlib import Path
 import subprocess
+import struct
 import sys
+import uuid
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_live
 import googlebook
 from lapis.cpio import archive, members
+from lapis.gpt import ENTRY, read_gpt, tables
 
 sys.path.insert(0, str(googlebook.SHARED))
 import diagnostics
 import install
+import factory
+
 
 
 class Googlebook(unittest.TestCase):
@@ -68,12 +73,14 @@ class Googlebook(unittest.TestCase):
         with patch.object(install, "HERE", self.root):
             self.detect("Lapis", "Google_Lapis.16650.184.0")
             install.board()
-            for model in ("Ruby", "Moonstone", "Unknown"):
+            for model in ("Ruby", "Moonstone"):
                 self.detect(model, f"Google_{model}.16650.143.0")
-                with self.assertRaisesRegex(RuntimeError, "preview-only"):
-                    install.board()
+                self.assertEqual(install.board(), model.lower())
+            self.detect("Unknown", "Google_Unknown.1")
+            with self.assertRaisesRegex(RuntimeError, "identity"):
+                install.board()
 
-    def test_installer_media_stays_in_demo_mode(self):
+    def test_only_verified_installers_reach_payload_and_preview_stays_in_demo_mode(self):
         stock = self.root / "stock"
         stock.touch()
         image = self.root / "live"
@@ -112,8 +119,12 @@ class Googlebook(unittest.TestCase):
             for binary in ("ui-install.sh", "enzimos-installer-native", "enzimos-install.sh",
                            "enzimos-installer-package-worker", "live-select.sh"):
                 (helpers / binary).write_text("stock")
-            stage = "installer-stage.sh" if name in ("Moonstone", "Ruby") else "preview-stage.sh"
-            subprocess.run(["bash", base / stage], check=True)
+            result = subprocess.run(["bash", base / "installer-stage.sh"])
+            self.assertNotEqual(result.returncode, 0)
+            reason = "identification failed" if name == "Unknown" else "payload partition missing"
+            self.assertIn(reason, (self.root / "run/installer-error").read_text())
+            self.assertFalse((self.root / "run/installer-ready").exists())
+            subprocess.run(["bash", base / "preview-stage.sh"], check=True)
             self.assertFalse(grants.exists())
             power = grants.parent / "enzimos-lapis-power"
             self.assertNotIn("ui-install", power.read_text())
@@ -121,12 +132,10 @@ class Googlebook(unittest.TestCase):
             self.assertNotIn("native", (helpers / "live-select.sh").read_text())
             root.rename(self.root / name)
             root = self.root / name
-            if stage == "preview-stage.sh":
+            if name not in ("Moonstone", "Ruby"):
                 continue
-            self.assertTrue((self.root / "run/installer-ready").exists())
-            (self.root / "run/installer-ready").unlink()
             profile = json.loads((root / "etc/enzimos-googlebook.json").read_text())
-            self.assertEqual(profile, googlebook.PREVIEWS[name.lower()])
+            self.assertEqual(profile, googlebook.PROFILES[name.lower()])
             conf = (root / "etc/modprobe.d/90-googlebook.conf").read_text()
             self.assertEqual("enable_psr=0" in conf, name == "Moonstone")
             self.assertIn("blacklist snd_sof_pci_intel_ptl", conf)
@@ -170,3 +179,100 @@ class Googlebook(unittest.TestCase):
         for key in ("board", "firmware", "four_segment_lightbar", "audio_card_count",
                     "audio_tags", "pci_ids", "usb_ids", "error_lines"):
             self.assertEqual(data[key], "unreadable")
+
+    def test_exact_factory_layouts_and_installed_labels(self):
+        template = (factory.HERE / "lapis-512gb.json").read_text()
+        (self.root / "lapis-512gb.json").write_text(template)
+        with patch.object(factory, "HERE", self.root):
+            for name, profile in googlebook.PROFILES.items():
+                (self.root / f"{name}.json").write_text(json.dumps(profile))
+                for size in (256060514304, 512110190592):
+                    gpt = Mock(disk_bytes=size)
+                    rows = json.loads(template)["partitions"]
+                    gpt.partitions.return_value = rows
+                    for part in rows:
+                        part["partuuid"] = f"00000000-0000-0000-0000-{part['index']:012d}"
+                        if size == 256060514304:
+                            if part["name"] == "userdata":
+                                part["size"] = 242370289152
+                            if part["name"] == "ota_recovery_b":
+                                part["start_lba"] -= 500097024
+                    factory.check_layout(name, gpt)
+                    # Pass the same entries through the actual dual-table parser on
+                    # a sparse disk, then damage only the backup entry array.
+                    last = size // 512 - 1
+                    header = [b"EFI PART", 0x10000, 92, 0, 0, 1, last, 34, last - 33,
+                              uuid.uuid4().bytes_le, 2, 128, 128, 0]
+                    entries = bytearray(16384)
+                    for part in rows:
+                        start = part["start_lba"]
+                        ENTRY.pack_into(entries, (part["index"] - 1) * 128,
+                                        uuid.UUID(part["type_guid"]).bytes_le,
+                                        uuid.UUID(part["partuuid"]).bytes_le, start,
+                                        start + part["size"] // 512 - 1, 0,
+                                        part["name"].encode("utf-16-le"))
+                    primary, backup = tables(header, entries, bytes(510) + b"\x55\xaa")
+                    with tempfile.TemporaryFile() as disk:
+                        disk.write(primary)
+                        disk.seek(size - len(backup))
+                        disk.write(backup)
+                        parsed = read_gpt(disk, size)
+                        factory.check_layout(name, parsed)
+                        disk.seek(size - len(backup))
+                        disk.write(b"\x00")
+                        with self.assertRaises(RuntimeError):
+                            read_gpt(disk, size)
+                    for part in rows:
+                        for field in ("index", "name", "type_guid", "start_lba", "size"):
+                            old = part[field]
+                            part[field] = None
+                            with self.assertRaises(RuntimeError):
+                                factory.check_layout(name, gpt)
+                            part[field] = old
+                    for part in rows:
+                        if part["name"].startswith("pvmfw_"):
+                            part["name"] = "factory_" + part["name"]
+                    with self.assertRaises(RuntimeError):
+                        factory.check_layout(name, gpt)
+                    factory.check_layout(name, gpt, installed=True)
+                    rows.pop()
+                    with self.assertRaises(RuntimeError):
+                        factory.check_layout(name, gpt, installed=True)
+
+    def test_both_android_slots_required_and_rechecked(self):
+        parts, images = {}, {}
+        for suffix in ("a", "b"):
+            for role in ("boot", "init_boot", "vbmeta", "vendor_boot"):
+                image = bytearray(8192)
+                if role == "vbmeta":
+                    struct.pack_into(">4sIIQQ", image, 0, b"AVB0", 1, 0, 64, 64)
+                elif role == "vendor_boot":
+                    struct.pack_into("<8sII", image, 0, b"VNDRBOOT", 4, 4096)
+                    struct.pack_into("<I", image, 2096, 2128)
+                else:
+                    struct.pack_into("<8sIIII", image, 0, b"ANDROID!", int(role == "boot"),
+                                     int(role == "init_boot"), 0, 1584)
+                    struct.pack_into("<I", image, 40, 4)
+                start = len(parts) * 16
+                parts[f"{role}_{suffix}"] = dict(start_lba=start, size=len(image), attributes=0)
+                images[start * 512] = image
+        with patch.object(factory, "read_region", lambda fd, start, size: images[start]):
+            with self.assertRaisesRegex(RuntimeError, "confirmed"):
+                factory.check_slots(0, parts)
+            parts["vbmeta_a"]["attributes"] = (1 << 56) | (15 << 48)
+            digest = factory.check_slots(0, parts)
+            for image in images.values():
+                image[0] ^= 1
+                with self.assertRaisesRegex(RuntimeError, "Android"):
+                    factory.check_slots(0, parts)
+                image[0] ^= 1
+            image[-1] ^= 1
+            self.assertNotEqual(factory.check_slots(0, parts), digest)
+            for model in factory.MODELS:
+                target = Mock(model=model, slots=digest, parts=parts, path=Path("/dev/null"))
+                with patch.object(install, "read_tables", return_value=target.gpt), patch.object(
+                        install, "board", return_value=model), patch.object(
+                        install, "identity", return_value=target.seq), patch.object(
+                        install, "part_identity", return_value="userdata"), open("/dev/null") as fd:
+                    with self.assertRaisesRegex(RuntimeError, "diagnostics"):
+                        install.recheck_factory(target, fd.fileno(), "userdata")

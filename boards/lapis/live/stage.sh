@@ -12,8 +12,8 @@ base=/usr/lib/enzimos-lapis
 model=$(/usr/bin/bash "$base/detect.sh") || model=unknown
 helpers=/sysroot/usr/lib/enzimos-installer
 rm -f /sysroot/etc/sudoers.d/enzimos-live "$helpers/ui-install.sh" "$helpers/enzimos-install.sh"
-if [[ ${1:-} == --install-lapis ]]; then
-    [[ $model == lapis ]] || exit 1
+if [[ ${1:-} == --install ]]; then
+    [[ $model =~ ^(lapis|moonstone|ruby)$ && $model == "${2:-}" ]] || exit 1
 else
     # The stock selector invokes the native installer even in UI demo mode.
     rm -f "$helpers/enzimos-installer-native" "$helpers/enzimos-installer-package-worker" \

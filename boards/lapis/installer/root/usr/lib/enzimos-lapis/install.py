@@ -23,6 +23,7 @@ from lapis.gpt import read_gpt
 from slot import confirmation_id, publish_tables, read_region, read_tables, slot_state, trial_tables, vm_partition, write_region
 import update_runtime
 import fresh
+import factory
 import receipt
 from compositors import configure as configure_compositors
 
@@ -88,8 +89,10 @@ def identity(path):
 
 def board():
     probe = subprocess.run(["/usr/bin/bash", HERE / "detect.sh"], text=True, stdout=subprocess.PIPE)
-    require(probe.returncode == 0 and probe.stdout.strip() == "lapis",
-            "Only Lapis has a qualified installation layout. Other Googlebooks are preview-only.")
+    model = probe.stdout.strip()
+    require(probe.returncode == 0 and model in ("lapis", *factory.MODELS),
+            "Googlebook identity unavailable or contradictory. " + factory.HELP)
+    return model
 
 
 def live():
@@ -105,17 +108,22 @@ class Target:
     seq: str
     size: int
     gpt: object
+    model: str = "lapis"
+    slots: str = ""
 
     @property
     def parts(self):
         return {part["name"]: part for part in self.gpt.partitions()}
 
     def review(self):
-        return {"disk": str(self.path), "seq": self.seq,
-                "gpt_sha256": hashlib.sha256(self.gpt.primary + self.gpt.secondary).hexdigest()}
+        result = {"disk": str(self.path), "seq": self.seq,
+                  "gpt_sha256": hashlib.sha256(self.gpt.primary + self.gpt.secondary).hexdigest()}
+        if self.model != "lapis":
+            result.update(model=self.model, slots_sha256=self.slots)
+        return result
 
 
-def inspect(path, candidates=None):
+def inspect(path, model, candidates):
     require(re.fullmatch(r"/dev/nvme[0-9]+n[0-9]+", str(path)) and
             not path.is_symlink() and stat.S_ISBLK(path.stat().st_mode),
             "Expected an internal NVMe namespace")
@@ -128,15 +136,22 @@ def inspect(path, candidates=None):
     size = int(output(["blockdev", "--getsize64", path]))
     with path.open("rb") as stream:
         gpt = read_gpt(stream, size)
-    target = Target(path, seq, size, gpt)
+        slots = ""
+        if model != "lapis":
+            factory.check_layout(model, gpt)
+            parts = {p["name"]: p for p in gpt.partitions()}
+            slots = factory.check_slots(stream.fileno(), parts)
+            misc = read_region(stream.fileno(), parts["misc"]["start_lba"] * 512, 512)
+            require(misc[:32].split(b"\0", 1)[0] in (b"", b"boot-recovery"),
+                    "Unexpected Googlebook misc boot command")
+    target = Target(path, seq, size, gpt, model, slots)
     line(f"Observed Googlebook disk {path}: " + json.dumps(
         {"disk_bytes": size, "partitions": gpt.partitions()}, ensure_ascii=True))
     parts = target.parts
     for name, guid in REQUIRED_TYPES.items():
         require(name in parts, f"Missing partition {name}")
         require(parts[name]["type_guid"] == guid, f"Unexpected type GUID for {name}")
-    if candidates is not None:
-        candidates.append(path)
+    candidates.append(path)
     validate_layout(parts)
     medium = output(["findmnt", "-n", "-o", "SOURCE", "--mountpoint", MEDIA.parent])
     require(str(path) not in output(["lsblk", "-snro", "PATH", medium]).splitlines(),
@@ -173,18 +188,29 @@ def publish_probe(path, report):
         staged.replace(path)
 
 
-def discover():
+def discover(model):
+    if model in factory.MODELS:
+        require((HERE / f"target-{model}/usr/lib/enzimos-lapis/mkinitcpio.conf").is_file(),
+                "Missing installed Googlebook profile. " + factory.HELP)
+    if model == "ruby":
+        for package in factory.RUBY_PACKAGES:
+            archive = HERE / "ruby-drivers" / package
+            require(archive.is_file() and archive.with_suffix(".zst.sig").is_file(),
+                    "Ruby requires installer media built with --ruby-drivers. " + factory.HELP)
     accepted, candidates, failures = [], [], []
     for path in sorted(Path("/dev").glob("nvme*n*")):
         if re.fullmatch(r"nvme[0-9]+n[0-9]+", path.name):
             try:
-                accepted.append(inspect(path, candidates))
+                accepted.append(inspect(path, model, candidates))
             except PROBE_ERRORS as error:
                 message = f"{path}: {error}"
                 print(message, file=sys.stderr)
                 failures.append(message)
     require(len(candidates) <= 1, "Multiple Googlebook factory disks found: " +
-            ", ".join(map(str, candidates)))
+            ", ".join(map(str, candidates)) + ". " + factory.HELP)
+    if model != "lapis":
+        require(len(accepted) == 1 and not failures,
+                ("; ".join(failures) or "Expected exactly one internal NVMe disk") + ". " + factory.HELP)
     require(accepted, "; ".join(failures) or "No internal NVMe namespace found")
     return accepted[0]
 
@@ -196,8 +222,7 @@ def probe():
     refusal.unlink(missing_ok=True)
     try:
         live()
-        board()
-        publish_probe(reviewed, discover().review())
+        publish_probe(reviewed, discover(board()).review())
     except PROBE_ERRORS as error:
         print(f"Googlebook installation unavailable: {error}", file=sys.stderr)
         publish_probe(refusal, {"reason": str(error)})
@@ -263,8 +288,24 @@ def part_identity(target):
             int((node / "partition").read_text()) == part["index"] and
             int((node / "start").read_text()) == part["start_lba"] and
             int(output(["blockdev", "--getsize64", path])) == part["size"],
-            "The kernel userdata partition differs from the reviewed GPT")
+            "The kernel userdata partition differs from the reviewed GPT. " + factory.HELP)
     return path
+
+
+def recheck_factory(target, fd, userdata):
+    if target.model == "lapis":
+        return
+    try:
+        gpt = read_tables(fd, target.size)
+        require(board() == target.model and gpt.primary == target.gpt.primary
+                and gpt.secondary == target.gpt.secondary
+                and os.fstat(fd).st_rdev == target.path.stat().st_rdev
+                and identity(Path("/sys/class/block") / target.path.name) == target.seq
+                and part_identity(target) == userdata
+                and factory.check_slots(fd, target.parts) == target.slots,
+                "Googlebook identity, factory GPT or boot slots changed")
+    except PROBE_ERRORS as error:
+        raise RuntimeError(f"{error}. {factory.HELP}") from None
 
 
 def boot_regions(target, fd):
@@ -279,7 +320,7 @@ def boot_regions(target, fd):
     ]
     baseline = {name: (offset, read_region(fd, offset, size)) for name, offset, size in pending}
     require(baseline["misc"][1][:32].split(b"\0", 1)[0] in (b"", b"boot-recovery"),
-            "Unexpected Googlebook misc boot command")
+            "Unexpected Googlebook misc boot command. " + factory.HELP)
     return baseline
 
 
@@ -312,7 +353,7 @@ def mount(cleanup, root, source, *args):
     cleanup.callback(run, ["umount", root])
 
 
-def populate(cleanup, root, mapped, filesystem, luks, settings):
+def populate(cleanup, root, mapped, filesystem, luks, settings, model):
     line("installing the offline package set")
     run(["mount", "-t", "btrfs", "-o", "subvolid=5", mapped, root])
     try:
@@ -331,21 +372,34 @@ def populate(cleanup, root, mapped, filesystem, luks, settings):
     for name in ("dev", "proc", "sys"):
         mount(cleanup, root / name, Path("/") / name, "--bind")
     mount(cleanup, root / "run", "tmpfs", "-t", "tmpfs", "-o", "mode=0755,nosuid,nodev")
-    configure_target(root, filesystem, luks, settings)
+    configure_target(root, filesystem, luks, settings, model)
 
 
 def chroot(root, *args, **kwargs):
     run(["chroot", root, *args], **kwargs)
 
 
-def configure_target(root, filesystem, luks, settings):
+def configure_target(root, filesystem, luks, settings, model):
     line("setting up the desktop")
-    shutil.copytree(HERE / "target", root, dirs_exist_ok=True)
+    overlay = "target" if model == "lapis" else f"target-{model}"
+    shutil.copytree(HERE / overlay, root, dirs_exist_ok=True)
     runtime = root / "usr/lib/enzimos-lapis"
     shutil.copytree(HERE / "licenses", root / "usr/share/licenses/enzimos-lapis", dirs_exist_ok=True)
     mkdir_parents(runtime / "lapis")
     for name in ("slot.py", "confirm-slot.py", "lapis/__init__.py", "lapis/common.py", "lapis/gpt.py"):
         shutil.copyfile(HERE / name, runtime / name)
+    if model != "lapis":
+        for name in ("detect.sh", "factory.py", "lapis-512gb.json", f"{model}.json"):
+            shutil.copyfile(HERE / name, runtime / name)
+        put(root, "usr/lib/enzimos-lapis/installed-board", model + "\n")
+    if model == "moonstone":
+        codec = "usr/share/alsa/ucm2/sof-soundwire/rt721.conf"
+        text = (root / codec).read_text()
+        # Match only the speaker clause. The mic uses the same unanchored regex.
+        pattern = 'Regex "(rt721(-sdca)?)"'
+        head, sep, tail = text.rpartition(pattern)
+        if sep and tail.lstrip().startswith('String "${var:SpeakerCodec1}"'):
+            put(root, codec, head + 'Regex "^(rt721(-sdca)?)$"' + tail)
     (root / "usr/lib/enzimos-lapis/boot-package-hold.sh").chmod(0o755)
     (root / "usr/lib/enzimos-lapis/check-first-boot.sh").chmod(0o755)
     (root / "usr/lib/systemd/system-sleep/enzimos-lapis").chmod(0o755)
@@ -384,6 +438,10 @@ def configure_target(root, filesystem, luks, settings):
     try:
         chroot(root, "pacman-key", "--init")
         chroot(root, "pacman-key", "--populate", "archlinux", "enzimos")
+        if model == "ruby":
+            shutil.copytree(HERE / "ruby-drivers", root / "run/ruby-drivers")
+            chroot(root, "pacman", "-U", "--noconfirm", "--needed",
+                   *(f"/run/ruby-drivers/{name}" for name in factory.RUBY_PACKAGES))
     finally:
         chroot(root, "gpgconf", "--homedir", "/etc/pacman.d/gnupg", "--kill", "all")
     user = settings["USER"]
@@ -639,15 +697,15 @@ def mark_storage_write_started():
 
 def install():
     live()
-    board()
+    model = board()
     require_fresh_attempt()
     settings = answers()
     reviewed = json.loads((STATE / "target.json").read_text())
     require(settings["DISK"] == reviewed["disk"], "ENZIMOS_DISK differs from the reviewed Googlebook")
     require(settings["DISK_SEQUENCE"] == reviewed["seq"],
             "ENZIMOS_DISK_SEQUENCE differs from the reviewed Googlebook")
-    target = discover()
-    require(target.review() == reviewed, "The factory layout changed after review")
+    target = discover(model)
+    require(target.review() == reviewed, "The factory layout changed after review. " + factory.HELP)
     require(not (Path("/dev/mapper") / MAPPER).exists(), "The root mapper already exists")
     if settings["VERIFY_MEDIA"] == "yes":
         require(sha256(MEDIA / "live.sfs") == SYSTEM_HASH, "Offline system image checksum differs")
@@ -661,8 +719,8 @@ def install():
     with ExitStack() as cleanup:
         fd = os.open(target.path, os.O_RDWR | os.O_SYNC | os.O_NOFOLLOW)
         cleanup.callback(os.close, fd)
-        require(os.fstat(fd).st_rdev == target.path.stat().st_rdev and discover().review() == reviewed,
-                "The opened NVMe target changed")
+        require(os.fstat(fd).st_rdev == target.path.stat().st_rdev and discover(board()).review() == reviewed,
+                "The opened NVMe target changed. " + factory.HELP)
         baseline = boot_regions(target, fd)
         with ExitStack() as storage:
             scratch = Path(tempfile.mkdtemp(dir=STATE))
@@ -672,6 +730,7 @@ def install():
             luks = str(uuid.uuid4())
             line("creating the enzimOS layout")
             secret = settings.pop("PASSPHRASE").encode()
+            recheck_factory(target, fd, userdata)
             mark_storage_write_started()
             run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--uuid", luks,
                  "--label", "enzimOS", "--pbkdf", "argon2id", "--pbkdf-memory", "524288",
@@ -682,10 +741,11 @@ def install():
             mapped = Path("/dev/mapper", MAPPER)
             run(["mkfs.btrfs", "-f", "-L", "enzimOS", mapped])
             filesystem = output(["blkid", "-s", "UUID", "-o", "value", mapped])
-            populate(storage, root, mapped, filesystem, luks, settings)
+            populate(storage, root, mapped, filesystem, luks, settings, model)
             stage_apps(storage, root)
             update = prepare_boot(root, target, luks, baseline, scratch)
             os.sync()
+        recheck_factory(target, fd, userdata)
         publish_boot(fd, target, baseline, update)
         os.sync()
     print("ENZIMOS_INSTALL_PASS Googlebook slot A verified", flush=True)

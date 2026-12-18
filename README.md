@@ -4,8 +4,8 @@ This repository adapts the shared enzimOS installer and runtime to board-specifi
 boot and update requirements. [Lapis](boards/lapis/) supports the ASUS Googlebook
 14 with the 512 GB factory layout. It uses Depthcharge and Android A/B boot slots.
 
-[Googlebook USB previews](boards/googlebook/) also cover Acer Moonstone and
-Lenovo Ruby for community testing. Only Lapis can install.
+[Intel Googlebook profiles](boards/googlebook/) also cover Acer Moonstone and
+Lenovo Ruby for community testing. Installation requires a verified factory layout. Ruby also requires the signed driver bundle.
 
 ## Build a Lapis image
 

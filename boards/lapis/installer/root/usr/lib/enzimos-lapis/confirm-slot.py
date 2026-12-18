@@ -47,6 +47,13 @@ def main():
                 output(["blockdev", "--getss", disk]) == "512", "The root disk changed")
         gpt = read_tables(fd, int(output(["blockdev", "--getsize64", disk])))
         require(confirmation_id(gpt) == expected["gpt"], "The installed GPT differs from the slot A trial")
+        marker = Path(__file__).with_name("installed-board")
+        if marker.exists():
+            import factory
+            model = marker.read_text().strip()
+            require(model in factory.MODELS and output(["/usr/bin/bash", marker.with_name("detect.sh")]) == model,
+                    "Installed Googlebook and firmware disagree")
+            factory.check_layout(model, gpt, installed=True)
         part = next(part for part in gpt.partitions() if part["name"] == "vbmeta_a")
         require(slot_state(part["attributes"])["priority"] == TRIAL_PRIORITY, "Slot A lost priority")
         entries = bytearray(gpt.entries)
