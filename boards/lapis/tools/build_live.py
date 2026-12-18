@@ -13,9 +13,9 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
-ISO_HASH = "9336ecedcb5465dd7c62df52112e4f015b805f08603dbf73064b575e2339fbcc"
-BASE_RECEIPT_HASH = "a79afd68bb65ba8951ce2191543521b71e3383ef43365bbb7c5dd30e917f20b1"
-KERNEL_HASH = "bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c"
+ISO_HASH = "5695363202afb30607dba98d8e65578a5c6e3d6dff45586c0810b858f4687d7b"
+BASE_RECEIPT_HASH = "a878f512153cd95c832516a3ce290bcb3bcdfe25caec282e79cbfc69e61abfb7"
+KERNEL_HASH = "39a4c5b07638dd350a45afdf6745d7fda740d0f9b5ef0e264f116152de82698c"
 CMDLINE = (
     "rd.systemd.gpt_auto=no systemd.gpt_auto=no "
     "rd.systemd.wants=enzimos-live-root.service systemd.firstboot=no "
