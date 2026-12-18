@@ -214,5 +214,15 @@
   ],
   "model": "lapis",
   "evidence": "https://github.com/wendelltron/setup-cachyos-on-asus-googlebook-14-2026-unofficial/blob/6171ccbefdb3de800a04c323b52758677ba041c1/docs/support.md",
-  "avb_key_sha256": "cb458ffb4a5d2d85f468aea0e47d8803171b3b05483849a1929a54d1b39f07e4"
+  "avb_key_sha256": "cb458ffb4a5d2d85f468aea0e47d8803171b3b05483849a1929a54d1b39f07e4",
+  "installed_variant": {
+    "userdata": {
+      "start_lba": 26476544,
+      "size": 498419964928
+    },
+    "ota_recovery_b": {
+      "start_lba": 999953038,
+      "size": 134217728
+    }
+  }
 }

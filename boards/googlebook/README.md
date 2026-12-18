@@ -63,3 +63,18 @@ preview removes its native backend, package worker, command wrappers and
 live sudo grant from the active filesystem. The replacement selector starts
 only the unprivileged UI. The installation path requires another
 identity check and restores the board-specific helper and limited grant.
+
+## Reinstallation
+
+The same 512 GB Lapis and Ruby profiles accept an installed disk when the
+preferred successful slot has the enzimOS pvmfw label, the expected signed
+boot images and an enzimOS LUKS2 userdata volume. The other slot may still
+hold a verified factory image or a second signed enzimOS generation. Locally
+generated AVB keys check integrity, not manufacturer identity. Legacy Lapis
+images predate the model command-line marker. The captured Lapis variant
+has both installed labels and a specific one-sector difference at the
+userdata / ota_recovery_b boundary. No tolerance is applied to other disks.
+
+A reinstall is destructive. Boot selection can fall back to the untouched
+slot, but replacing the shared encrypted volume erases the old system and
+its files. Back up first and keep matching recovery media.

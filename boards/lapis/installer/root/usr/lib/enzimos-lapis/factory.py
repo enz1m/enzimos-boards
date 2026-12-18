@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: MIT
-"""Admission of unmodified Intel Googlebook disks before any destructive operation."""
+"""Admission of factory and installed Intel Googlebook disks before any destructive operation."""
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
+import uuid
 
 from lapis.common import require
 from slot import read_region, slot_state
@@ -29,16 +31,77 @@ def reference(model, size):
 
 
 def check_layout(model, gpt, installed=False):
-    expected = reference(model, gpt.disk_bytes)["partitions"]
+    profile = reference(model, gpt.disk_bytes)
+    expected = profile["partitions"]
     actual = gpt.partitions()
-    require(len(actual) == len(expected), f"Unexpected {model} partition count")
+    require(len(actual) == len(expected),
+            f"Expected {len(expected)} partitions on {model}, found {len(actual)}")
+    labels = {p["name"] for p in actual}
+    hidden = {s for s in "ab" if f"factory_pvmfw_{s}" in labels}
+    require(installed or not hidden, "Found installed boot labels instead of the factory layout")
+    # Older Lapis disks leave one extra sector before the backup GPT. Accept
+    # only the observed pair of boundaries, never an offset tolerance.
+    variant = profile.get("installed_variant", {})
+    if len(hidden) == 2 and variant and all(
+            all(part[k] == value for k, value in variant.get(part["name"], {}).items()) for part in actual):
+        for row in expected:
+            row.update(variant.get(row["name"], {}))
+    fields = {"index": "partition number", "name": "label", "type_guid": "partition type",
+              "size": "size in bytes", "start_lba": "starting sector"}
     for row, part in zip(expected, actual):
-        if installed and row["name"] in ("pvmfw_a", "pvmfw_b") and part["name"] == "factory_" + row["name"]:
-            row["name"] = part["name"]
+        if row["name"] in {f"pvmfw_{s}" for s in hidden}:
+            row["name"] = "factory_" + row["name"]
         for key, value in row.items():
-            require(part[key] == value, f"{model} partition {row['index']} ({row['name']}): wrong {key}")
+            detail = f"expected {value}, found {part[key]}" if key in ("index", "size", "start_lba") else "does not match"
+            require(part[key] == value, f"Partition {row['index']} ({row['name']}) {fields[key]} {detail}")
         require(part["partuuid"] != "00000000-0000-0000-0000-000000000000",
                 f"Missing partition GUID for {row['name']}")
+
+
+def review_boot(fd, gpt, model):
+    check_layout(model, gpt, installed=True)
+    parts = {p["name"]: p for p in gpt.partitions()}
+    return check_slots(fd, parts, model, gpt.disk_bytes)
+
+
+def installed_slots(parts):
+    return {s for s in "ab" if f"factory_pvmfw_{s}" in parts}
+
+
+def installed_root(fd, parts):
+    if not installed_slots(parts):
+        return None
+    data = read_region(fd, parts["userdata"]["start_lba"] * 512, 4096)
+    require(data[:8] == b"LUKS\xba\xbe\x00\x02" and data[24:72].rstrip(b"\0") == b"enzimOS",
+            "The installed userdata partition is not an enzimOS encrypted volume")
+    try:
+        return str(uuid.UUID(data[168:208].rstrip(b"\0").decode("ascii")))
+    except ValueError:
+        raise RuntimeError("The installed encrypted volume has no valid identifier") from None
+
+
+def installed_command(model, slot, line, luks):
+    words = line.decode("ascii").split()
+
+    def values(prefix):
+        return [w[len(prefix):] for w in words if w.startswith(prefix)]
+
+    boards = values("enzimos.googlebook=")
+    require(boards == [model] or (model == "lapis" and not boards),
+            f"Installed slot {slot.upper()} does not identify this Googlebook")
+    require(values("root=") == ["/dev/mapper/enzimos-crypt"] and values("rootfstype=") == ["btrfs"],
+            f"Installed slot {slot.upper()} does not use enzimOS encrypted storage")
+    markers = values("enzimos.lapis-slot")
+    require(len(markers) == 1, "Missing or conflicting enzimOS boot slot markers")
+    marker = markers[0]
+    if re.fullmatch(f"={slot}:[a-f0-9]{{32}}", marker):
+        generation = marker[3:]
+        require(values("rootflags=") in ([f"subvol=enzimos-{kind}-{generation}"] for kind in ("lapis", "old-api")),
+                "Installed update slot and root generation disagree")
+    else:
+        require(re.fullmatch(f"-{slot}=[a-f0-9]{{8}}(?:-[a-f0-9]{{4}}){{3}}-[a-f0-9]{{12}}", marker)
+                and values("rootflags=") == ["subvol=enzimos-root"], "Unexpected installed boot slot or root")
+        require(luks is None or marker[3:] == luks, "The preferred boot slot points to a different encrypted volume")
 
 
 def inactive(parts):
@@ -107,17 +170,21 @@ def check_header(role, data, *, candidate=False):
     return role == "init_boot" and not kernel and ramdisk >= 110 and any(data[4096:4096 + ramdisk])
 
 
-def bindings(model, key, data):
-    # The pinned toolkit supplies avbtool and OpenSSL. Never trust a key merely
-    # because the same disk supplied both a signature and a public key.
+def bindings(model, key, data, installed=False):
+    # Factory identity is pinned. An installed AVB key is generated locally:
+    # its signature checks integrity, not origin. Require the exact enzimOS
+    # disk, encrypted volume, model, slot and root conventions independently.
     from vendor.avb import avbtool
     require(check_header("vbmeta", data), "Malformed factory vbmeta")
     header = avbtool.AvbVBMetaHeader(data[:256])
     aux = 256 + header.authentication_data_block_size
     start = aux + header.public_key_offset
-    require(header.algorithm_type == 2 and header.flags == 0 and header.public_key_size == 1032
-            and hashlib.sha256(data[start:start+1032]).hexdigest() == key
-            and avbtool.verify_vbmeta_signature(header, data), "Untrusted factory AVB signature")
+    if installed:
+        require(header.algorithm_type == 1 and header.public_key_size == 520, "Unexpected installed AVB key")
+    else:
+        require(header.algorithm_type == 2 and header.public_key_size == 1032
+                and hashlib.sha256(data[start:start+1032]).hexdigest() == key, "Untrusted factory AVB key")
+    require(header.flags == 0 and avbtool.verify_vbmeta_signature(header, data), "Invalid AVB signature")
     start = aux + header.descriptors_offset
     descriptors = avbtool.parse_descriptors(data[start:start + header.descriptors_size])
     result = {}
@@ -125,6 +192,10 @@ def bindings(model, key, data):
         if isinstance(desc, avbtool.AvbHashDescriptor):
             require(desc.partition_name not in result, "Duplicate AVB binding")
             result[desc.partition_name] = desc
+    if installed:
+        require(set(result) == set(ROLES[:-1]) and len(descriptors) == len(result),
+                "Unexpected installed AVB partitions")
+        return result
     for role in (*ROLES[:-1], "pvmfw"):
         fingerprints = [d.value for d in descriptors if isinstance(d, avbtool.AvbPropertyDescriptor)
                         and d.key == f"com.android.build.{role}.fingerprint"]
@@ -133,11 +204,18 @@ def bindings(model, key, data):
     return result
 
 
-def check_slots(fd, parts, model, size):
+def check_slots(fd, parts, model, size, *, new_luks=None):
     key = reference(model, size)["avb_key_sha256"]
-    inactive(parts)
+    trial = inactive(parts)
+    local = installed_slots(parts)
+    require(not local or local - {trial}, "The successful slot has no installed enzimOS boot label")
+    luks = installed_root(fd, parts)
+    if local and new_luks is not None:
+        require(luks == new_luks, "The new encrypted volume changed before boot publication")
     digest = hashlib.sha256()
     for slot in "ab":
+        installed = slot in local
+
         def payload(role):
             part = parts[f"{role}_{slot}"]
             data = read_region(fd, part["start_lba"] * 512, part["size"])
@@ -145,16 +223,25 @@ def check_slots(fd, parts, model, size):
             return data
 
         try:
-            signed = bindings(model, key, payload("vbmeta"))
+            signed = bindings(model, key, payload("vbmeta"), installed)
         except Exception as error:
-            raise RuntimeError(f"Factory AVB verification failed for slot {slot.upper()}") from error
-        for role in (*ROLES[:-1], "pvmfw"):
+            kind = "installed enzimOS" if installed else "factory Android"
+            raise RuntimeError(f"Slot {slot.upper()} failed {kind} boot signature verification") from error
+        for role in (ROLES[:-1] if installed else (*ROLES[:-1], "pvmfw")):
             data = payload(role)
             desc = signed[role]
             require(desc.hash_algorithm in ("sha256", "sha512") and 0 < desc.image_size <= len(data)
                     and hashlib.new(desc.hash_algorithm, desc.salt + data[:desc.image_size]).digest() == desc.digest,
-                    f"Corrupt factory image in {role}_{slot}")
+                    f"Corrupt boot image in {role}_{slot}")
             if role != "pvmfw":
-                require(check_header(role, data) and struct.unpack_from(">Q", data, len(data)-52)[0] == desc.image_size,
+                require(check_header(role, data, candidate=installed) and struct.unpack_from(">Q", data, len(data)-52)[0] == desc.image_size,
                         f"Unexpected Android boot image in {role}_{slot}")
+            if installed and role == "boot":
+                cmdline = data[44:1580].split(b"\0", 1)[0]
+                installed_command(model, slot, cmdline, luks if slot != trial and new_luks is None else None)
+            if installed and role == "vendor_boot":
+                require(data[28:2076].split(b"\0", 1)[0] == cmdline,
+                        f"Slot {slot.upper()} boot and vendor command lines disagree")
+        if installed:
+            payload("factory_pvmfw")
     return digest.hexdigest()

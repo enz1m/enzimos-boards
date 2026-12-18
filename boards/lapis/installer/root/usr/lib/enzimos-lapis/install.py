@@ -143,9 +143,8 @@ def inspect(path, model, candidates):
     factory.reference(model, size)
     with path.open("rb") as stream:
         gpt = read_gpt(stream, size)
-        factory.check_layout(model, gpt)
+        slots = factory.review_boot(stream.fileno(), gpt, model)
         parts = {p["name"]: p for p in gpt.partitions()}
-        slots = factory.check_slots(stream.fileno(), parts, model, size)
         misc = read_region(stream.fileno(), parts["misc"]["start_lba"] * 512, 512)
         require(misc[:32].split(b"\0", 1)[0] in (b"", b"boot-recovery"),
                 "Unexpected Googlebook misc boot command")
@@ -228,7 +227,10 @@ def probe():
         publish_probe(reviewed, discover(board()).review())
     except PROBE_ERRORS as error:
         print(f"Googlebook installation unavailable: {error}", file=sys.stderr)
-        publish_probe(refusal, {"reason": str(error)})
+        reason = str(error)
+        if factory.HELP not in reason:
+            reason += ". " + factory.HELP
+        publish_probe(refusal, {"reason": reason})
 
 
 def answers():
@@ -301,7 +303,7 @@ def check_storage(fd, target, userdata):
     unchanged(fd, target.gpt)
 
 
-def recheck_factory(target, fd, userdata):
+def recheck_factory(target, fd, userdata, *, new_luks=None):
     try:
         gpt = read_tables(fd, target.size)
         require(board() == target.model and gpt.primary == target.gpt.primary
@@ -309,8 +311,8 @@ def recheck_factory(target, fd, userdata):
                 and os.fstat(fd).st_rdev == target.path.stat().st_rdev
                 and identity(Path("/sys/class/block") / target.path.name) == target.seq
                 and part_identity(target) == userdata
-                and factory.check_slots(fd, target.parts, target.model, target.size) == target.slots,
-                "Googlebook identity, factory GPT or boot slots changed")
+                and factory.check_slots(fd, target.parts, target.model, target.size, new_luks=new_luks) == target.slots,
+                "Googlebook identity, disk layout or boot slots changed")
     except PROBE_ERRORS as error:
         raise RuntimeError(f"{error}. {factory.HELP}") from None
 
@@ -702,7 +704,7 @@ def verify_fallback(fd, target, scratch):
         stream.seek(target.size - len(target.gpt.secondary))
         stream.write(target.gpt.secondary)
         for role in (*factory.ROLES, "pvmfw"):
-            part = target.parts[f"{role}_{active}"]
+            part = vm_partition(target.parts, active) if role == "pvmfw" else target.parts[f"{role}_{active}"]
             offset = part["start_lba"] * 512
             stream.seek(offset)
             stream.write(read_region(fd, offset, part["size"]))
@@ -711,7 +713,7 @@ def verify_fallback(fd, target, scratch):
     fixture.unlink()
     require(result.returncode == 0 and "vb2api_load_kernel() returned 0" in result.stdout
             and target.parts[f"vbmeta_{active}"]["partuuid"] in result.stdout,
-            "The factory fallback failed loader verification. " + factory.HELP)
+            "The preferred boot slot failed loader verification. " + factory.HELP)
 
 
 def cleanup_scratch(scratch):
@@ -744,7 +746,7 @@ def install():
     require(settings["DISK_SEQUENCE"] == reviewed["seq"],
             "ENZIMOS_DISK_SEQUENCE differs from the reviewed Googlebook")
     target = discover(model)
-    require(target.review() == reviewed, "The factory layout changed after review. " + factory.HELP)
+    require(target.review() == reviewed, "The disk layout changed after review. " + factory.HELP)
     require(not (Path("/dev/mapper") / MAPPER).exists(), "The root mapper already exists")
     if settings["VERIFY_MEDIA"] == "yes":
         require(sha256(MEDIA / "live.sfs") == SYSTEM_HASH, "Offline system image checksum differs")
@@ -791,7 +793,7 @@ def install():
             stage_apps(storage, root)
             update = prepare_boot(root, target, luks, baseline, scratch)
             os.sync()
-        recheck_factory(target, fd, userdata)
+        recheck_factory(target, fd, userdata, new_luks=luks)
         publish_boot(fd, target, baseline, update)
         os.sync()
     print(f"ENZIMOS_INSTALL_PASS Googlebook slot {target.trial.upper()} verified", flush=True)
