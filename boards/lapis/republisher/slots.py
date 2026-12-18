@@ -9,7 +9,7 @@ import tempfile
 
 from lapis.common import require, sha256
 from lapis.gpt import SECTOR, tables
-from slot import (PRIORITY, SUCCESS, TRIAL_PRIORITY, TRIES, publish_tables,
+from slot import (hide_vm, unchanged, PRIORITY, SUCCESS, TRIAL_PRIORITY, TRIES, publish_tables,
                   read_region, read_tables, set_attributes, slot_state, write_region)
 
 ROLES = ("boot", "init_boot", "vendor_boot", "vbmeta")
@@ -38,14 +38,18 @@ def layout(gpt):
 def flags(gpt, active, inactive, active_flags, inactive_flags):
     parts = layout(gpt)
     entries = bytearray(gpt.entries)
+    if inactive_flags == TRIAL:
+        hide_vm(entries, parts, inactive)
     set_attributes(entries, parts[f"vbmeta_{active}"], BOOT_FLAGS, active_flags)
     set_attributes(entries, parts[f"vbmeta_{inactive}"], BOOT_FLAGS, inactive_flags)
     return tables(gpt.header, entries, gpt.primary[:SECTOR])
 
 
-def identity(gpt):
+def identity(gpt, staged=None):
     parts = layout(gpt)
     entries = bytearray(gpt.entries)
+    if staged:
+        hide_vm(entries, parts, staged)
     for slot in ("a", "b"):
         set_attributes(entries, parts[f"vbmeta_{slot}"], BOOT_FLAGS, 0)
     return hashlib.sha256(gpt.header[9] + entries).hexdigest()
@@ -58,6 +62,9 @@ def validate_images(parts, slot, images):
         require(not path.is_symlink() and path.is_file(), f"Not a regular boot image: {path}")
         require(path.stat().st_size == parts[f"{role}_{slot}"]["size"],
                 f"Invalid {role} image length for slot {slot.upper()}")
+    from factory import check_header
+    for role, path in images.items():
+        require(check_header(role, path.read_bytes(), candidate=True), f"Invalid {role} payload")
     return {role: sha256(path) for role, path in images.items()}
 
 
@@ -103,10 +110,11 @@ def load_fixture(loader, workspace, fd, gpt, active, images):
         return "\n".join(log)
 
 
-def publish(fd, disk_bytes, active, images, loader, workspace, receipt, checkpoint):
+def publish(fd, reviewed, active, images, loader, workspace, receipt, checkpoint):
     """Write only the inactive payload and arm it after the receipt is durable."""
     inactive = other(active)
-    gpt = read_tables(fd, disk_bytes)
+    unchanged(fd, reviewed)
+    gpt = reviewed
     parts = layout(gpt)
     a = slot_state(parts[f"vbmeta_{active}"]["attributes"])
     b = slot_state(parts[f"vbmeta_{inactive}"]["attributes"])
@@ -124,10 +132,11 @@ def publish(fd, disk_bytes, active, images, loader, workspace, receipt, checkpoi
         require(hashlib.sha256(data).hexdigest() == digests[role], f"Staged {role} has changed")
         offset = parts[name]["start_lba"] * SECTOR
         checkpoint("before-" + role)
+        unchanged(fd, reviewed)
         write_region(fd, offset, data)
         require(read_region(fd, offset, len(data)) == data, f"Could not verify {name}")
         checkpoint("after-" + role)
-    receipt(identity(gpt), digests, log)
+    receipt(identity(gpt, inactive), digests, log)
     checkpoint("before-selector")
     publish_tables(fd, gpt, *flags(gpt, active, inactive, FALLBACK, TRIAL))
     checkpoint("armed")

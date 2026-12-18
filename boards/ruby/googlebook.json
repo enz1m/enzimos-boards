@@ -1,0 +1,16 @@
+{
+  "status": "community-test needed",
+  "modules": [
+    "i2c_hid_acpi"
+  ],
+  "xe": "",
+  "hdr": false,
+  "topology": "sof-ptl-tas2563-rt5682.tplg",
+  "ucm": "sof-rt5682",
+  "requires": "TAS2563 tuning and per-speaker VPD calibration",
+  "model": "ruby",
+  "dmics": 4,
+  "runtime_modules": [
+    "cros_kbd_led_backlight"
+  ]
+}

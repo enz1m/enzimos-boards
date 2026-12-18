@@ -51,6 +51,15 @@ def board():
     provider = Path("/etc/enzimos/boot-management.json")
     record = json_file(provider) if provider.exists() else None
     depthcharge = record == {"schema": 1, "provider": "depthcharge-android-v4"}
+    marker = Path("/usr/lib/enzimos-lapis/installed-board")
+    markers = [t for t in Path("/proc/cmdline").read_text().split() if t.startswith("enzimos.googlebook=")]
+    if marker.exists() or markers:
+        model = marker.read_text().strip()
+        require(depthcharge and model in ("lapis", "moonstone", "ruby")
+                and markers == [f"enzimos.googlebook={model}"] and subprocess.check_output(
+            ["/usr/bin/bash", marker.with_name("detect.sh")], text=True).strip() == model,
+            "Installed Googlebook and boot provider disagree")
+        return True
     if not lapis and not depthcharge:
         return False
     require(lapis and depthcharge and (dmi / "sys_vendor").read_text().strip() == "Google"

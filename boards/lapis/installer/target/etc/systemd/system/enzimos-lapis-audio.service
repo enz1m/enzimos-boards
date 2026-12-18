@@ -1,0 +1,10 @@
+[Unit]
+Description=Bind lapis audio after display preparation
+Requires=enzimos-lapis-graphics.service
+After=enzimos-lapis-graphics.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/bin/grep -qx 0xb090 /sys/bus/pci/devices/0000:00:02.0/device
+ExecStart=/usr/bin/modprobe snd_sof_pci_intel_ptl

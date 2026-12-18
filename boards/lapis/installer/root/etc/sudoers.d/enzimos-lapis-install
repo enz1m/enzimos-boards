@@ -1,0 +1,1 @@
+enzimos-live ALL=(root) NOPASSWD: /usr/lib/enzimos-installer/ui-install.sh "", /usr/lib/enzimos-installer/ui-network.sh ""

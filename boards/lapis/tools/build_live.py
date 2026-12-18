@@ -10,6 +10,8 @@ import struct
 import subprocess
 import sys
 import uuid
+import live_ramdisk
+import googlebook
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
@@ -21,7 +23,9 @@ CMDLINE = (
     "rd.systemd.wants=enzimos-live-root.service systemd.firstboot=no "
     "modprobe.blacklist=xe,snd_sof_pci_intel_ptl snd_intel_dspcfg.dsp_driver=3 "
     "snd_intel_sdw_acpi.sdw_link_mask=0xF mem_sleep_default=s2idle "
-    "console=tty0 systemd.log_color=no panic=30"
+    "console=tty0 systemd.log_color=no panic=30 quiet splash plymouth.ignore-serial-consoles "
+    "loglevel=2 rd.systemd.show_status=error systemd.show_status=error "
+    "vt.global_cursor_default=0 fbcon=vc:2-62,nodefer"
 )
 MIB = 1024**2
 VBMETA = "88434509-d9d1-487d-b82c-15ef964cbd4b"
@@ -34,7 +38,7 @@ sys.path.insert(0, str(ROOT / "migration"))
 import package_gate
 
 
-def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
+def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, ruby_drivers=()):
     files = {}
 
     def add(source, destination, mode=0o100644):
@@ -43,6 +47,9 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
                 files.setdefault(parent.as_posix(), (0o40755, b""))
         files[destination] = (mode, source.read_bytes())
 
+    emergency = "etc/systemd/system/emergency.service.d/50-boot-console.conf"
+    add(ROOT / "installer/target" / emergency, emergency)
+    add(ROOT / "installer/target" / emergency, "usr/lib/enzimos-lapis/root/" + emergency)
     add(ROOT / "live/20-lapis-layer.conf",
         "etc/systemd/system/enzimos-live-root.service.d/20-lapis-layer.conf")
     add(ROOT / "live/stage.sh", "usr/lib/enzimos-lapis/stage.sh")
@@ -53,20 +60,31 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
         for path in sorted(tree.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
                 add(path, f"usr/lib/enzimos-lapis/{path.relative_to(ROOT / 'live')}")
+    googlebook.add_overlays(add, files)
+    packed = {}
     if installer_ui:
         add_installer(files, add, installer_ui, kit, output.parent, updates)
-
+        for path in ruby_drivers:
+            add(path, f"usr/lib/enzimos-lapis/installer/usr/lib/enzimos-lapis/ruby-drivers/{path.name}")
+        packed = live_ramdisk.split_payload(files, archive, output.parent / "payload.cpio")
+    else:
+        add(ROOT / "live/require-preview.conf",
+            "etc/systemd/system/initrd-switch-root.service.d/50-require-preview.conf")
     with stock.open("rb") as source, output.open("xb") as dest:
         shutil.copyfileobj(source, dest)
         dest.write(bytes(-dest.tell() % 4))
         dest.write(archive(files))
-    return files
+    return files, packed
 
 
 def add_installer(files, add, installer_ui, kit, work, updates):
     prefix = "usr/lib/enzimos-lapis"
     overlay = f"{prefix}/installer"
     runtime = f"{overlay}/{prefix}"
+    add(googlebook.SHARED / "detect.sh", f"{runtime}/detect.sh")
+    googlebook.add_targets(add, files, runtime)
+    add(ROOT / "installer/require-staging.conf",
+        "etc/systemd/system/initrd-switch-root.service.d/50-require-staging.conf")
     add(ROOT / "live/stage.sh", f"{prefix}/preview-stage.sh")
     add(ROOT / "installer/stage.sh", f"{prefix}/stage.sh")
     packed = work / "installer-ui.zst"
@@ -161,7 +179,7 @@ def build_boot_set(kernel, initrd, work, vendor, key, archive, run):
     return boot, init_boot, vendor_boot, vbmeta, misc
 
 
-def write_disk(image, iso, boot_set, gpt):
+def write_disk(image, iso, boot_set, gpt, payload):
     entries = bytearray(128 * 128)
     cursor = MIB
     parts = [(iso, "ISO9660", BASIC_DATA, 0)]
@@ -170,6 +188,9 @@ def write_disk(image, iso, boot_set, gpt):
             parts.append((path, path.stem, VBMETA, (15 << 48) | (1 << 56)))
         else:
             parts.append((path, path.stem, LINUX_DATA, 0))
+
+    if payload:
+        parts.append((payload, "ENZIMOS_PAYLOAD", LINUX_DATA, 0))
 
     with image.open("xb") as out:
         for index, (source, name, kind, attributes) in enumerate(parts):
@@ -215,6 +236,7 @@ def main():
     parser.add_argument("--installer-ui", type=Path, help="Patched lapis installer executable")
     parser.add_argument("--lapis-update-runtime", type=Path,
                         help="Directory holding the signed board repository")
+    parser.add_argument("--ruby-drivers", type=Path, help="Signed Ruby fingerprint package directory")
     parser.add_argument("--archive-keyring", type=Path)
     parser.add_argument("--base-receipt", type=Path)
     parser.add_argument("--installer-sha256")
@@ -245,7 +267,10 @@ def main():
     initrd = work / "live-initramfs.img"
     run(["xorriso", "-osirrox", "on", "-indev", iso,
          "-extract", "/boot/vmlinuz-linux", kernel,
-         "-extract", "/boot/enzimos-live.img", stock])
+         "-extract", "/boot/enzimos-live.img", stock,
+         "-extract", "/enzimos/live.sfs", work / "live.sfs"])
+    live_ramdisk.prepare(stock, work / "live.sfs")
+    (work / "live.sfs").unlink()
     require(sha256(kernel) == KERNEL_HASH, "Unexpected kernel in ISO")
     installer_ui = args.installer_ui.resolve() if args.installer_ui else None
     if installer_ui:
@@ -274,11 +299,27 @@ def main():
         delta["packages"] = package_gate.extract(args.lapis_update_runtime, args.archive_keyring,
                                                   source, update_runtime.BINARIES)
         update_bundle = (source, {name: sha256(source / name) for name in delta["paths"]}, delta)
-    files = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle)
+    drivers = []
+    if args.ruby_drivers:
+        require(update_bundle, "Ruby packages require installation media and an archive keyring")
+        import factory
+        for filename in factory.RUBY_PACKAGES:
+            package = args.ruby_drivers.resolve() / filename
+            signature = package.with_suffix(".zst.sig")
+            require_regular(package)
+            require_regular(signature)
+            run(["gpgv", "--keyring", args.archive_keyring.resolve(), signature, package])
+            metadata = subprocess.check_output(["bsdtar", "-xOf", package, ".PKGINFO"], text=True).splitlines()
+            name, version, release, _ = filename.rsplit("-", 3)
+            require(f"pkgname = {name}" in metadata and f"pkgver = {version}-{release}" in metadata
+                    and "arch = x86_64" in metadata, "Unexpected Ruby driver archive")
+            drivers.extend((package, signature))
+    files, packed = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle, drivers)
     boot_set = build_boot_set(kernel, initrd, work, kit / "vendor", key, archive, run)
-    parts = write_disk(output, iso, boot_set, gpt)
+    payload = work / "payload.cpio" if packed else None
+    parts = write_disk(output, iso, boot_set, gpt, payload)
     verify_disk(output, parts, ISO_HASH, KERNEL_HASH, CMDLINE, stock, boot_set, files, archive,
-                args.installer_sha256, update_bundle)
+                args.installer_sha256, update_bundle, packed)
     revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
     require(not subprocess.check_output(["git", "-C", ROOT, "status", "--porcelain", "--", "."]),
             "Uncommitted board sources")

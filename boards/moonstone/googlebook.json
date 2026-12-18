@@ -1,0 +1,32 @@
+{
+  "status": "community-test needed",
+  "modules": [
+    "i2c_hid_acpi",
+    "elan_i2c",
+    "intel_ish_ipc",
+    "cros_ec_ishtp",
+    "cros_ec_sensors",
+    "cros_ec_lid_angle"
+  ],
+  "xe": "enable_psr=0",
+  "hdr": false,
+  "topology": "sof-ptl-rt721-l3-rt1320-l3-4ch-ssp2-bt.tplg",
+  "ucm": "sof-soundwire/rt721.conf",
+  "requires": "RT1320 calibration and SoundWire PCH DMIC routing",
+  "model": "moonstone",
+  "dmics": 2,
+  "runtime_modules": [
+    "intel_ish_ipc",
+    "intel_ishtp_loader",
+    "intel_ishtp_hid",
+    "cros_ec_ishtp",
+    "cros_ec_sensorhub",
+    "cros_ec_sensors",
+    "cros_ec_lid_angle",
+    "hid_multitouch",
+    "hid_sensor_hub",
+    "hid_sensor_accel_3d",
+    "hid_sensor_custom_intel_hinge"
+  ],
+  "sdw_quirk": "0x2a0040"
+}
