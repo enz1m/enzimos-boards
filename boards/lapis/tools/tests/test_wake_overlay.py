@@ -44,6 +44,12 @@ class WakeOverlay(unittest.TestCase):
             self.assertNotIn(graphics, files)
             self.assertIn(b"ENZIMOS_LAPIS_XE_READY=1",
                           files[f"{prefix}/installer/{prefix}/target/{graphics}"][1])
+            audio = "etc/systemd/system/enzimos-lapis-audio.service"
+            self.assertNotIn(audio, files)
+            target = f"{prefix}/installer/{prefix}/target"
+            self.assertIn(b"After=enzimos-lapis-graphics.service", files[f"{target}/{audio}"][1])
+            self.assertIn(b"Wants=enzimos-lapis-audio.service", files[f"{target}/{graphics}"][1])
+            self.assertIn(b"ExecStartPost=\n", files[f"{target}/{graphics}"][1])
             ui = f"{prefix}/installer/{prefix}/installer-ui.zst"
             payload = root / "payload.cpio"
             self.assertNotIn(ui, files)

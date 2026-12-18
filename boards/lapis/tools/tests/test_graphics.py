@@ -20,6 +20,7 @@ class Graphics(unittest.TestCase):
         self.env = self.enterContext(patch.dict(graphics.os.environ, ENZIMOS_LAPIS_XE_READY="1"))
         self.sleep = replace(graphics.time, "sleep")
         self.ready = replace(graphics, "framebuffer_ready", return_value=True)
+        self.panel = replace(graphics, "panel_ready", return_value=False)
         self.xe = replace(graphics, "XE")
         self.xe.exists.return_value = False
         (self.xe / "refcnt").read_text.return_value = "0"
@@ -29,7 +30,15 @@ class Graphics(unittest.TestCase):
         replace(graphics, "Path", side_effect=lambda path: Mock(
             glob=Mock(return_value=[Mock()] if path == "/dev/dri" else [])))
 
-    def test_ready_panel_still_reloads(self):
+    def test_enabled_panel_skips_removal(self):
+        self.panel.return_value = True
+        graphics.main()
+        self.sleep.assert_not_called()
+        self.run.assert_not_called()
+        self.assertEqual(self.modprobe.call_args_list[-1], call("xe"))
+        self.assertNotIn(call("-r", "xe"), self.modprobe.call_args_list)
+
+    def test_disabled_panel_still_reloads(self):
         graphics.main()
         self.sleep.assert_not_called()
         self.assertEqual(self.modprobe.call_args_list[-3:],

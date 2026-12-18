@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Release the first Xe framebuffer and load Xe again before DRM clients start."""
+"""Prepare the panel before audio or the compositor can hold references to Xe."""
 import os
 from pathlib import Path
 import subprocess
@@ -21,6 +21,19 @@ def framebuffer_ready():
         return False
 
 
+def panel_ready():
+    # Keep the reload workaround if the first probe leaves the panel disabled.
+    for panel in Path("/sys/class/drm").glob("card*-eDP-*"):
+        try:
+            if ((panel / "device/device/driver").resolve() == Path("/sys/bus/pci/drivers/xe")
+                    and (panel / "status").read_text().strip() == "connected"
+                    and (panel / "enabled").read_text().strip() == "enabled"):
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
 def wait_for_display():
     # Keep the original settling interval on live media and unfamiliar layouts.
     if os.environ.get("ENZIMOS_LAPIS_XE_READY") != "1":
@@ -40,6 +53,10 @@ def main():
     modprobe("-a", "coreboot_table", "framebuffer_coreboot", "corebootdrm", check=False)
     modprobe("xe")
     ready = wait_for_display()
+    if ready and panel_ready():
+        print("lapis: internal panel ready on first Xe probe")
+        return
+
     drm = [str(node) for node in Path("/dev/dri").glob("*") if node.is_char_device()]
     if not drm or subprocess.run(["fuser", *drm], timeout=5).returncode != 1:
         raise RuntimeError("DRM nodes are missing or already in use")
