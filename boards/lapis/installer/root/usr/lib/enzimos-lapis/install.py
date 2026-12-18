@@ -227,6 +227,20 @@ def probe():
         publish_probe(refusal, {"reason": reason})
 
 
+def keyboard_config(entry):
+    layout, _, variant = entry.partition("(")
+    if layout in ("ru", "ua"):
+        layout = "us," + layout
+    options = {"XkbModel": "chromebook", "XkbLayout": layout}
+    if variant:
+        options["XkbVariant"] = ("," if "," in layout else "") + variant.removesuffix(")")
+    if "," in layout:
+        options["XkbOptions"] = "grp:alt_shift_toggle"
+    return ('Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n'
+            + "".join(f'    Option "{key}" "{value}"\n' for key, value in options.items())
+            + "EndSection\n")
+
+
 def answers():
     fields = {
         "PARTITION_MODE", "PARTITION_PLAN", "DISK", "DISK_SEQUENCE", "ERASE_CONFIRM",
@@ -264,7 +278,7 @@ def answers():
         "HOSTNAME": r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?",
         "LOCALE": r"[a-z]{2,3}_[A-Z]{2}\.UTF-8",
         "KEYMAP": r"[a-zA-Z0-9_-]{1,32}",
-        "XKB_LAYOUT": r"[a-z0-9_]{1,16}",
+        "XKB_LAYOUT": r"(?:us,)?[a-z0-9_]{2,12}(?:\([a-zA-Z0-9_-]{1,32}\))?",
         "TIMEZONE": r"[a-zA-Z0-9_+-]+(?:/[a-zA-Z0-9_+-]+)*",
     }.items():
         require(re.fullmatch(pattern, settings[key]), f"Invalid ENZIMOS_{key}")
@@ -437,9 +451,7 @@ def configure_target(root, filesystem, luks, settings, model):
     put(root, "etc/locale.conf", f"LANG={settings['LOCALE']}\n")
     put(root, "etc/vconsole.conf", f"KEYMAP={settings['KEYMAP']}\n")
     put(root, "etc/locale.gen", f"{settings['LOCALE']} UTF-8\n")
-    put(root, "etc/X11/xorg.conf.d/00-keyboard.conf",
-        'Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n'
-        f'    Option "XkbLayout" "{settings["XKB_LAYOUT"]}"\nEndSection\n')
+    put(root, "etc/X11/xorg.conf.d/00-keyboard.conf", keyboard_config(settings["XKB_LAYOUT"]))
     restore_link(root / "etc/localtime", f"/usr/share/zoneinfo/{settings['TIMEZONE']}")
     restore_link(root / "etc/resolv.conf", "/run/systemd/resolve/stub-resolv.conf")
     chroot(root, "locale-gen")
