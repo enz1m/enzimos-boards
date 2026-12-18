@@ -30,11 +30,16 @@ the resulting binary's absolute path. The overlay supplies board disk
 admission and the install backend. The Rust patch keeps the shared pages
 and answer stream. A live-only preview can omit `--installer-ui`.
 
-For the Settings update path, supply
-`--lapis-update-runtime "$LAPIS_UPDATE_RUNTIME"` with the four native update
-executables from the enzimos-packages `lapis-r28` tag and
-`enzimos-settings` from the enzimos-shell `lapis-r28` tag. The builder
-records their digests. Installed systems list the `enzimos-lapis` board
+Use the signed board repository directory, including its database, the four
+archives named in it and all detached signatures. Never select files by basename.
+Use the public archive keyring. Run the base check as root on a build host with
+the matching enzimos-build checkout on PYTHONPATH, bsdtar and unsquashfs.
+Pin the resulting receipt digest in BASE_RECEIPT_HASH when changing the ISO.
+Verify that the desktop compositor build revisions match the board scene plugin.
+Supply the independently recorded SHA-256 of the patched installer executable.
+The build reads back the GPT, boot payloads, installer and every staged executable.
+The installation checks the base hashes again before applying the board delta.
+Installed systems list the `enzimos-lapis` board
 repository first, so Pacman takes the four runtime packages from it. Build that
 repository's packages with `migration/build.py` from the verified shared runtime
 archives and the same executables. The admission hook refuses a transaction that
@@ -43,8 +48,12 @@ replaces the runtime executables without the complete board set.
 ```sh
 install -d -m 700 keys build
 (umask 077; openssl genrsa -out keys/media-avb.pem 2048)
-python3 tools/build_live.py --kit "$LAPIS_KIT" --iso "$ENZIMOS_ISO" \
+sudo env PYTHONPATH="$ENZIMOS_BUILD" python3 -B tools/verify_base.py "$ENZIMOS_ISO" "$PWD/build/base.json"
+sha256sum build/base.json
+python3 -B tools/build_live.py --kit "$LAPIS_KIT" --iso "$ENZIMOS_ISO" \
     --key keys/media-avb.pem --installer-ui "$LAPIS_INSTALLER_UI" \
+    --base-receipt build/base.json --archive-keyring "$ARCHIVE_PUBLIC_KEYRING" \
+    --lapis-update-runtime "$LAPIS_UPDATE_RUNTIME" --installer-sha256 "$INSTALLER_SHA256" \
     --output build/enzimos-lapis-installer.img
 (cd build && sha256sum -c SHA256SUMS)
 (cd build && "$LAPIS_KIT/build/load_android_test" -b 1 enzimos-lapis-installer.img)

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Install the optional, build-specific Settings update runtime."""
 import json
+from pathlib import Path
+import receipt
 
 
 BINARIES = {
@@ -8,6 +10,8 @@ BINARIES = {
     "enzimos-policy": "usr/lib/enzimos-native/enzimos-policy",
     "enzimos-live-gate": "usr/lib/enzimos-native/enzimos-live-gate",
     "enzimos-rolling-transaction": "usr/lib/enzimos-native/enzimos-rolling-transaction",
+    "enzimos-welcome": "usr/lib/enzimos-desktop/bin/enzimos-welcome",
+    "enzimos-shell": "usr/lib/enzimos-desktop/bin/enzimos-shell",
     "enzimos-settings": "usr/lib/enzimos-desktop/bin/enzimos-settings",
 }
 PUBLISHER = ("build.py", "republish.py", "slots.py", "stage.py")
@@ -19,15 +23,31 @@ TOOLS = ("lapis/cpio.py", "load_android_test", "vendor/avb/avbtool.py",
          "vendor/mkbootimg/mkbootimg.py", "vendor/mkbootimg/gki/generate_gki_certificate.py")
 
 
-def install(source, root, put, chroot):
+PLUGIN = "usr/lib/enzimos-desktop/compositor/shell-plugins/enzui-pointer-events.so"
+
+
+def targets(root):
+    link = root / PLUGIN
+    target = link.readlink()
+    if target.name != str(target) or not target.match("scene-*.so"):
+        raise ValueError("Invalid scene provider link")
+    return {**BINARIES, "scene": str(Path(PLUGIN).with_name(target.name))}
+
+
+def install(source, root, put, chroot, before):
     from lapis.common import require, run, sha256
 
     bundle = source / "update-runtime"
     if not bundle.is_dir():
         return False
     expected = json.loads((bundle / "sha256.json").read_text())
-    require(expected.keys() == BINARIES.keys(), "Incomplete lapis update runtime")
-    for name, relative in BINARIES.items():
+    paths = targets(root)
+    delta = json.loads((bundle / "delta.json").read_text())
+    require(expected.keys() == paths.keys() and paths == delta["paths"], "Incomplete update runtime")
+    before.update(receipt.capture(root, paths.values()))
+    require({**before, receipt.MANIFEST: receipt.digest(root / receipt.MANIFEST)} == delta["before"],
+            "Installed base differs from verified image")
+    for name, relative in paths.items():
         target = root / relative
         require(target.is_file() and not target.is_symlink(),
                 f"Expected an installed regular executable at {relative}")
@@ -35,8 +55,12 @@ def install(source, root, put, chroot):
         with temporary.open("xb") as stream:
             run(["zstd", "-dc", "--", bundle / (name + ".zst")], stdout=stream)
         require(sha256(temporary) == expected[name], f"Invalid update runtime binary {name}")
+        with temporary.open("rb") as stream:
+            require(stream.read(4) == b"\x7fELF", f"Not an executable: {name}")
         temporary.chmod(0o755)
         temporary.replace(target)
+    receipt.refresh(root, before, delta["packages"])
+    put(root, "usr/lib/enzimos-lapis/base-delta.json", (bundle / "delta.json").read_bytes())
     for name in TOOLS:
         relative = f"usr/lib/enzimos-lapis/{name}"
         put(root, relative, (source / name).read_bytes(), 0o755 if name == "load_android_test" else 0o644)

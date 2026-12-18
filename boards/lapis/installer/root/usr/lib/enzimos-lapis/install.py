@@ -22,6 +22,8 @@ from lapis.cpio import archive
 from lapis.gpt import read_gpt
 from slot import confirmation_id, publish_tables, read_region, read_tables, slot_state, trial_tables, vm_partition, write_region
 import update_runtime
+import fresh
+import receipt
 from compositors import configure as configure_compositors
 
 HERE = Path(__file__).parent
@@ -364,6 +366,7 @@ def configure_target(root, filesystem, luks, settings):
     with environment.open("a") as stream:
         stream.write("\nAQ_NO_MODIFIERS=1\nAQ_NO_ATOMIC=1\n")
     environment.chmod(0o644)
+    before = receipt.capture(root, receipt.CONFIG)
     run([sys.executable, HERE / "desktop-launcher-policy.py", root])
     crypttab = f"{MAPPER} UUID={luks} none luks,x-initrd.attach\n"
     put(root, "etc/crypttab", crypttab, 0o600)
@@ -411,10 +414,11 @@ def configure_target(root, filesystem, luks, settings):
         restore_link(root / "etc/systemd/system" / name, "/dev/null")
     conf = root / "etc/pacman.conf"
     put(root, "etc/pacman.conf", multilib_text(conf.read_text()))
-    if not update_runtime.install(HERE, root, put, chroot):
+    if not update_runtime.install(HERE, root, put, chroot, before):
         restore_link(root / "etc/systemd/system/enzimos-live-adopt-lock.service", "/dev/null")
         configure_update_hold(root)
-    copy_network(root)
+    fresh.desktop(root, put, chroot)
+    fresh.copy_network(root)
 
 
 def multilib_text(config):
@@ -427,20 +431,6 @@ def multilib_text(config):
         return config
     require(config.count(old) == 1, "Unsupported multilib repository configuration")
     return config.replace(old, enabled, 1)
-
-
-def copy_network(root):
-    dest = root / "etc/NetworkManager/system-connections"
-    mkdir_parents(dest.parent)
-    dest.mkdir(mode=0o700, exist_ok=True)
-    for base in (Path("/etc/NetworkManager/system-connections"),
-                 Path("/run/NetworkManager/system-connections")):
-        for path in base.glob("*.nmconnection"):
-            info = path.lstat()
-            if stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_mode & 0o077 == 0:
-                target = dest / path.name
-                if not target.is_symlink():
-                    shutil.copy2(path, target)
 
 
 def configure_update_hold(root):
@@ -488,17 +478,39 @@ def stage_apps(cleanup, root):
             chroot(root, "flatpak", "install", "--system", "--noninteractive",
                    "--sideload-repo", f"{source}/repo", remote,
                    *(f"app/{app}/x86_64/stable" for app in apps))
-    # Install only the graphics extensions this medium carries; the set follows the build.
-    mirrors = MEDIA / "flatpak-enzimos/repo/refs/mirrors/org.flathub.Stable"
-    extensions = [ref for ref in (
-        *(f"runtime/org.freedesktop.Platform.GL.default/x86_64/{branch}"
-          for branch in ("25.08", "25.08-extra", "26.08", "26.08-extra")),
-        *(f"runtime/org.freedesktop.Platform.VAAPI.Intel/x86_64/{branch}"
-          for branch in ("25.08", "26.08")),
-    ) if (mirrors / ref).is_file()]
-    if extensions:
-        chroot(root, "flatpak", "install", "--system", "--noninteractive", "--no-related", "--no-deps",
-               "--sideload-repo", "/run/enzimos-offline/flatpak-enzimos/repo", "flathub", *extensions)
+        collection = "org.flathub.Stable" if remote == "flathub" else "dev.enzim.Apps"
+        refs = MEDIA / dirname / "repo/refs/mirrors" / collection
+        for app in apps:
+            verify_deployment(root, remote, refs, f"app/{app}/x86_64/stable")
+    extensions = {}
+    for dirname in ("flatpak", "flatpak-enzimos"):
+        refs = MEDIA / dirname / "repo/refs/mirrors/org.flathub.Stable"
+        for extension in ("GL.default", "VAAPI.Intel"):
+            folder = refs / f"runtime/org.freedesktop.Platform.{extension}/x86_64"
+            for branch in sorted(folder.glob("*")):
+                require(re.fullmatch(r"[0-9]+[.][0-9]+(?:-extra)?", branch.name),
+                        "Invalid graphics branch")
+                ref = branch.relative_to(refs).as_posix()
+                if ref in extensions:
+                    require(extensions[ref].read_bytes() == branch.read_bytes(),
+                            "Conflicting offline graphics refs")
+                    continue
+                extensions[ref] = branch
+                chroot(root, "flatpak", "install", "--system", "--noninteractive", "--no-related",
+                       "--no-deps", "--sideload-repo", f"/run/enzimos-offline/{dirname}/repo",
+                       "flathub", ref)
+                verify_deployment(root, "flathub", refs, ref)
+    require(any(".GL.default/" in ref for ref in extensions), "Missing offline graphics")
+    chroot(root, "systemctl", "--root=/", "enable", "enzimos-initial-flatpak-triggers.service")
+
+
+def verify_deployment(root, remote, refs, ref):
+    expected = (refs / ref).read_text().strip()
+    require(re.fullmatch("[a-f0-9]{64}", expected), "Invalid offline commit")
+    for field, value in (("origin", remote), ("commit", expected)):
+        actual = subprocess.check_output(["chroot", root, "flatpak", "info", "--system",
+                                          "--show-" + field, ref], text=True)
+        require(actual.strip() == value, f"Unexpected {field} for {ref}")
 
 
 def early_microcode(root):

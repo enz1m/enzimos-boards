@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Wrap a pinned enzimOS ISO in a lapis Android v4 live disk."""
 import argparse
+import json
+from verify_disk import verify_disk
 from pathlib import Path
 import shutil
 import struct
@@ -12,6 +14,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
 ISO_HASH = "9336ecedcb5465dd7c62df52112e4f015b805f08603dbf73064b575e2339fbcc"
+BASE_RECEIPT_HASH = "a79afd68bb65ba8951ce2191543521b71e3383ef43365bbb7c5dd30e917f20b1"
 KERNEL_HASH = "bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c"
 CMDLINE = (
     "rd.systemd.gpt_auto=no systemd.gpt_auto=no "
@@ -27,6 +30,8 @@ BASIC_DATA = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
 UPDATE_SOURCE = ROOT / "installer/root/usr/lib/enzimos-lapis"
 sys.path.insert(0, str(UPDATE_SOURCE))
 import update_runtime
+sys.path.insert(0, str(ROOT / "migration"))
+import package_gate
 
 
 def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
@@ -55,6 +60,7 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
         shutil.copyfileobj(source, dest)
         dest.write(bytes(-dest.tell() % 4))
         dest.write(archive(files))
+    return files
 
 
 def add_installer(files, add, installer_ui, kit, work, updates):
@@ -96,16 +102,19 @@ def add_installer(files, add, installer_ui, kit, work, updates):
 
 
 def stage_update_runtime(add, updates, work, destination):
-    source, digests = updates
+    source, digests, delta = updates
     bundle = work / "update-runtime"
     bundle.mkdir()
-    for name in update_runtime.BINARIES:
+    for name in digests:
         packed = bundle / (name + ".zst")
         subprocess.run(["zstd", "-T2", "-10", "-o", packed, "--", source / name], check=True)
         add(packed, f"{destination}/{packed.name}")
     from lapis.common import save_json
     receipt = bundle / "sha256.json"
     save_json(receipt, digests, 0o644)
+    add(receipt, f"{destination}/{receipt.name}")
+    receipt = bundle / "delta.json"
+    save_json(receipt, delta, 0o644)
     add(receipt, f"{destination}/{receipt.name}")
     publisher = ROOT / "republisher"
     for subdir, paths in (("", update_runtime.PUBLISHER), ("hooks", update_runtime.HOOKS),
@@ -191,7 +200,10 @@ def write_disk(image, iso, boot_set, gpt):
         out.write(secondary)
 
     with image.open("rb") as disk:
-        return gpt.read_gpt(disk, image.stat().st_size).partitions()
+        table = gpt.read_gpt(disk, image.stat().st_size)
+        if table.primary != primary or table.secondary != secondary:
+            raise ValueError("Final GPT differs from requested disk layout")
+        return table.partitions()
 
 
 def main():
@@ -202,7 +214,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--installer-ui", type=Path, help="Patched lapis installer executable")
     parser.add_argument("--lapis-update-runtime", type=Path,
-                        help="Directory holding the five board update executables")
+                        help="Directory holding the signed board repository")
+    parser.add_argument("--archive-keyring", type=Path)
+    parser.add_argument("--base-receipt", type=Path)
+    parser.add_argument("--installer-sha256")
     args = parser.parse_args()
     kit = args.kit.resolve()
     revision = subprocess.check_output(["git", "-C", kit, "rev-parse", "HEAD"], text=True).strip()
@@ -234,26 +249,49 @@ def main():
     require(sha256(kernel) == KERNEL_HASH, "Unexpected kernel in ISO")
     installer_ui = args.installer_ui.resolve() if args.installer_ui else None
     if installer_ui:
+        require(args.lapis_update_runtime, "Installer requires a verified runtime")
         require_regular(installer_ui)
+        require(sha256(installer_ui) == args.installer_sha256, "Installer digest mismatch")
         require_regular(kit / "build/load_android_test")
     update_bundle = None
     if args.lapis_update_runtime:
         require(installer_ui is not None, "A lapis update runtime requires the installer")
-        source = args.lapis_update_runtime.resolve(strict=True)
-        for name in update_runtime.BINARIES:
-            require_regular(source / name)
-        update_bundle = (source, {name: sha256(source / name) for name in update_runtime.BINARIES})
-    stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle)
+        require(args.base_receipt and args.archive_keyring, "Missing base receipt or archive keyring")
+        receipt_bytes = args.base_receipt.read_bytes()
+        import hashlib
+        require(hashlib.sha256(receipt_bytes).hexdigest() == BASE_RECEIPT_HASH, "Wrong base receipt")
+        delta = json.loads(receipt_bytes)
+        require(delta["iso"] == ISO_HASH and delta["files"] > 0, "Unverified base ISO")
+        import receipt
+        paths = delta["paths"]
+        require(paths.keys() == update_runtime.BINARIES.keys() | {"scene"}
+                and all(paths[k] == v for k, v in update_runtime.BINARIES.items())
+                and Path(paths["scene"]).parent == Path(update_runtime.PLUGIN).parent
+                and Path(paths["scene"]).match("scene-*.so")
+                and delta["before"].keys() == {*receipt.CONFIG, receipt.MANIFEST, *paths.values()},
+                "Unexpected base inventory")
+        source = work / "verified-runtime"
+        delta["packages"] = package_gate.extract(args.lapis_update_runtime, args.archive_keyring,
+                                                  source, update_runtime.BINARIES)
+        update_bundle = (source, {name: sha256(source / name) for name in delta["paths"]}, delta)
+    files = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle)
     boot_set = build_boot_set(kernel, initrd, work, kit / "vendor", key, archive, run)
     parts = write_disk(output, iso, boot_set, gpt)
+    verify_disk(output, parts, ISO_HASH, KERNEL_HASH, CMDLINE, stock, boot_set, files, archive,
+                args.installer_sha256, update_bundle)
+    revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
+    require(not subprocess.check_output(["git", "-C", ROOT, "status", "--porcelain", "--", "."]),
+            "Uncommitted board sources")
     digest = sha256(output)
     information = dict(
+        board_revision=revision, installer_sha256=args.installer_sha256,
         image=output.name, sha256=digest, size=output.stat().st_size,
         iso_sha256=ISO_HASH, kernel_sha256=KERNEL_HASH,
         initramfs_sha256=sha256(initrd), cmdline=CMDLINE,
         partitions=parts, installer=bool(installer_ui), debug_ssh=False,
     )
     if update_bundle:
+        information["board_delta"] = update_bundle[2]
         information["lapis_update_runtime_sha256"] = update_bundle[1]
     save_json(manifest, information, 0o644)
     with checksum.open("x") as sums:

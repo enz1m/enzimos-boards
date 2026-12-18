@@ -19,7 +19,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "installer/root/usr/lib/enzimos-lapis"))
+from package_gate import verify_archive
 import compositors  # noqa: E402
+import receipt  # noqa: E402
 
 DESKTOP = "enzimos-desktop-runtime"
 RUST = "enzimos-native-runtime"
@@ -99,6 +101,8 @@ def build(archive, out, package, versions, binaries):
             (tree / filename).unlink(missing_ok=True)
         info = tree / ".PKGINFO"
         info.write_text(rewrite(info.read_text(), package, old, versions))
+        if package == DESKTOP:
+            before = receipt.capture(tree, [*receipt.CONFIG, *FILES[package].values()])
         for binary, path in FILES[package].items():
             target = tree / path
             if not target.is_file() or target.is_symlink():
@@ -117,11 +121,18 @@ def build(archive, out, package, versions, binaries):
             policy = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(policy)
             policy.configure(tree)
+            receipt.refresh(tree, before, {name: pair[1] for name, pair in versions.items()})
+            # The generic autostart entry must not race the managed input method.
+            mask = tree / "usr/lib/systemd/user/app-org.fcitx.Fcitx5@autostart.service"
+            mask.parent.mkdir(parents=True, exist_ok=True)
+            mask.symlink_to("/dev/null")
         entries = sorted(item.name for item in tree.iterdir())
+        owner = ["--uid", "0", "--gid", "0", "--uname", "root", "--gname", "root", "--no-xattrs"]
         with (tree / ".MTREE").open("wb") as stream:
             run("bsdtar", "-czf", "-", "--format=mtree",
-                "--options=mtree:use-set,mtree:sha256", "--", *entries, cwd=tree, stdout=stream)
-        run("bsdtar", "--zstd", "-cf", str(candidate), "--", ".MTREE", *entries, cwd=tree)
+                "--options=!all,use-set,type,uid,gid,mode,time,size,sha256,link", *owner, "--", *entries, cwd=tree, stdout=stream)
+        run("bsdtar", "--zstd", "-cf", str(candidate), *owner, "--", ".MTREE", *entries, cwd=tree)
+    verify_archive(candidate, package, new)
     return candidate
 
 
