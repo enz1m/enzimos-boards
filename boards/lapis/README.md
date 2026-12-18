@@ -32,8 +32,9 @@ recovery erases the enzimOS installation.
 
 External boot, encrypted installation, the desktop and Wi-Fi have run on
 the target board. The available sleep mode is s2idle. S3 and hibernation are
-unsupported. Keep the disk passphrase for unlock. TPM-only unlock and
-fingerprint sign-in are unavailable in this draft. Camera, full audio
+unsupported. On a Ti50-compatible board kernel, automatic disk unlock is optional.
+It protects a removed drive. Anyone with the laptop can start a different OS and
+read the TPM secret. Keep the passphrase for recovery. Camera, full audio
 coverage, light bar integration and wake reliability still need qualification
 on the release candidate.
 

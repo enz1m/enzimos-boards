@@ -15,6 +15,8 @@ python3 "$LAPIS_KIT/tools/build_loader.py"
 PYTHONPATH="$LAPIS_KIT" python3 -m unittest discover -s tools/tests -v
 ```
 
+For automatic disk unlock use the [board kernel](../kernel/README.md). Build the helper in the target Arch environment with cryptsetup and OpenSSL development headers.
+
 The current integration snapshot needs a verified enzimOS input ISO whose
 SHA-256 matches `ISO_HASH` in `tools/build_live.py`. Obtain that ISO from the
 release build inputs or reconstruct it from its build receipt. An official
@@ -47,6 +49,8 @@ replaces the runtime executables without the complete board set.
 
 ```sh
 install -d -m 700 keys build
+cc -O2 -Wall -Werror -o build/unlock unlock/unlock.c -lcryptsetup -lcrypto
+UNLOCK_SHA256=$(sha256sum build/unlock | cut -d" " -f1)
 (umask 077; openssl genrsa -out keys/media-avb.pem 2048)
 sudo env PYTHONPATH="$ENZIMOS_BUILD" python3 -B tools/verify_base.py "$ENZIMOS_ISO" "$PWD/build/base.json"
 sha256sum build/base.json
@@ -54,6 +58,7 @@ python3 -B tools/build_live.py --kit "$LAPIS_KIT" --iso "$ENZIMOS_ISO" \
     --key keys/media-avb.pem --installer-ui "$LAPIS_INSTALLER_UI" \
     --base-receipt build/base.json --archive-keyring "$ARCHIVE_PUBLIC_KEYRING" \
     --lapis-update-runtime "$LAPIS_UPDATE_RUNTIME" --installer-sha256 "$INSTALLER_SHA256" \
+    --unlock build/unlock --unlock-sha256 "$UNLOCK_SHA256" \
     --output build/enzimos-lapis-installer.img
 (cd build && sha256sum -c SHA256SUMS)
 (cd build && "$LAPIS_KIT/build/load_android_test" -b 1 enzimos-lapis-installer.img)

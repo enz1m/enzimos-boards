@@ -26,5 +26,5 @@ jobs:
       - name: Check installer patch against the pinned source
         run: |
           git clone https://github.com/enz1m/enzimos-installer-ui.git vendor/enzimos-installer-ui
-          git -C vendor/enzimos-installer-ui checkout --detach 410e858b53e668f1fa220b0cb106654b215cebb4
+          git -C vendor/enzimos-installer-ui checkout --detach 5f153b3b83c79e512a5ace70350d2d8419bf47d5
           git -C vendor/enzimos-installer-ui apply --check --unidiff-zero "$PWD/boards/lapis/installer/patches/installer-lapis.patch"

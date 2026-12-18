@@ -21,6 +21,7 @@ class WakeOverlay(unittest.TestCase):
             stock = root / "stock.img"
             stock.touch()
             (root / "installer-ui.zst").touch()
+            (root / "helper").write_bytes(b"fixture")
             kit = root / "kit"
             for name in (
                 "lapis/__init__.py", "lapis/gpt.py", "lapis/common.py",
@@ -35,12 +36,14 @@ class WakeOverlay(unittest.TestCase):
 
             def archive(files):
                 self.assertEqual(files[f"{prefix}/board/{rule}"], expected)
+                self.assertEqual(files[f"{prefix}/installer/{prefix}/target/{prefix}/unlock"],
+                                 (0o100700, b"fixture"))
                 self.assertEqual(files[f"{prefix}/installer/{prefix}/target/{rule}"], expected)
                 return b""
 
             with patch.object(build_live.subprocess, "run"):
                 build_live.stage_initrd(stock, root / "live.img", archive, root / "installer",
-                                        kit, None)
+                                        kit, None, root / "helper")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,22 @@
+--- a/PKGBUILD
++++ b/PKGBUILD
+@@ -2,7 +2,7 @@
+
+ pkgbase=linux
+ pkgver=7.3.9.arch1
+-pkgrel=1
++pkgrel=1.1
+ pkgdesc='Linux'
+ url='https://github.com/archlinux/linux'
+ arch=(
+@@ -88,7 +88,10 @@
+
+   echo "Setting config..."
+   cp ../config.$CARCH .config
++  scripts/config --disable TCG_TPM2_HMAC
+   make olddefconfig
++  grep -Fx '# CONFIG_TCG_TPM2_HMAC is not set' .config
++  grep -Fx 'CONFIG_TCG_TIS_I2C_CR50=m' .config
+   diff -u ../config.$CARCH .config || :
+
+   make -s kernelrelease > version
