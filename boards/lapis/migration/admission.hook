@@ -7,6 +7,7 @@ Target = usr/lib/enzimos-backend/enzimos-system-backend
 Target = usr/lib/enzimos-native/enzimos-policy
 Target = usr/lib/enzimos-native/enzimos-live-gate
 Target = usr/lib/enzimos-native/enzimos-rolling-transaction
+Target = usr/lib/enzimos-desktop/bin/enzimos-shell
 Target = usr/lib/enzimos-desktop/bin/enzimos-settings
 Target = usr/bin/enzimos-settings
 

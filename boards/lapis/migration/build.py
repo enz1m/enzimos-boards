@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Repack verified shared runtime archives as the board runtime set.
 
-The board set carries the board's Settings and native update executables, the board
+The board set carries the board’s Shell, Settings and native update executables, the board
 compositor defaults and the board runtime capability. Each package keeps its shared
 version with a board release suffix, so the board repository can follow every shared
 runtime release.
@@ -28,7 +28,10 @@ RUST = "enzimos-native-runtime"
 POLICY = "enzimos-native-policy"
 BACKEND = "enzimos-system-backend"
 FILES = {
-    DESKTOP: {"enzimos-settings": "usr/lib/enzimos-desktop/bin/enzimos-settings"},
+    DESKTOP: {
+        "enzimos-shell": "usr/lib/enzimos-desktop/bin/enzimos-shell",
+        "enzimos-settings": "usr/lib/enzimos-desktop/bin/enzimos-settings",
+    },
     RUST: {
         "enzimos-system-backend": "usr/lib/enzimos-backend/enzimos-system-backend",
         **{name: f"usr/lib/enzimos-native/{name}" for name in
