@@ -73,6 +73,13 @@ def install(source, root, put, chroot, before):
     chroot(root, "systemctl", "--root=/", "enable", "enzimos-lapis-confirm-update.timer")
 
     put(root, "etc/enzimos/boot-management.json", '{"schema":1,"provider":"depthcharge-android-v4"}\n')
+    # The shared policy unit requires live-update-mode. Depthcharge uses a boot
+    # management receipt instead. Resetting conditions also clears the live guard.
+    put(root, "etc/systemd/system/enzimos-runtime-check.service.d/50-depthcharge.conf",
+        "[Unit]\nConditionPathExists=\n"
+        "ConditionPathExists=|/var/lib/enzimos-control/live-update-mode\n"
+        "ConditionPathExists=|/etc/enzimos/boot-management.json\n"
+        "ConditionKernelCommandLine=!enzimos.live-preview=1\n")
     put(root, "etc/enzimos/updates.json", '{"schema":1,"source":"rolling"}\n')
     repositories = root / "usr/share/enzimos/pacman-repositories.conf"
     policy = repositories.read_text()
