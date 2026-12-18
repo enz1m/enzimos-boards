@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 """Wrap a pinned enzimOS ISO in a lapis Android v4 live disk."""
 import argparse
-import hashlib
 import json
 from verify_disk import verify_disk
 from pathlib import Path
@@ -38,7 +37,7 @@ sys.path.insert(0, str(ROOT / "migration"))
 import package_gate
 
 
-def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, unlock=None):
+def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
     files = {}
 
     def add(source, destination, mode=0o100644):
@@ -62,7 +61,7 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, unlock
                 add(path, f"usr/lib/enzimos-lapis/{path.relative_to(ROOT / 'live')}")
     packed = {}
     if installer_ui:
-        add_installer(files, add, installer_ui, kit, output.parent, updates, unlock)
+        add_installer(files, add, installer_ui, kit, output.parent, updates)
         packed = live_ramdisk.split_payload(files, archive, output.parent / "payload.cpio")
     with stock.open("rb") as source, output.open("xb") as dest:
         shutil.copyfileobj(source, dest)
@@ -71,7 +70,7 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None, unlock
     return files, packed
 
 
-def add_installer(files, add, installer_ui, kit, work, updates, unlock):
+def add_installer(files, add, installer_ui, kit, work, updates):
     prefix = "usr/lib/enzimos-lapis"
     overlay = f"{prefix}/installer"
     runtime = f"{overlay}/{prefix}"
@@ -79,9 +78,6 @@ def add_installer(files, add, installer_ui, kit, work, updates, unlock):
         "etc/systemd/system/initrd-switch-root.service.d/50-require-staging.conf")
     add(ROOT / "live/stage.sh", f"{prefix}/preview-stage.sh")
     add(ROOT / "installer/stage.sh", f"{prefix}/stage.sh")
-    if unlock is not None:
-        add(unlock, f"{runtime}/target/{prefix}/unlock", 0o100700)
-        add(ROOT / "unlock/10-lapis.conf", f"{runtime}/10-lapis.conf")
     packed = work / "installer-ui.zst"
     subprocess.run(["zstd", "-T2", "-10", "-o", packed, "--", installer_ui], check=True)
     add(packed, f"{runtime}/installer-ui.zst")
@@ -234,8 +230,6 @@ def main():
     parser.add_argument("--archive-keyring", type=Path)
     parser.add_argument("--base-receipt", type=Path)
     parser.add_argument("--installer-sha256")
-    parser.add_argument("--unlock", type=Path)
-    parser.add_argument("--unlock-sha256")
     args = parser.parse_args()
     kit = args.kit.resolve()
     revision = subprocess.check_output(["git", "-C", kit, "rev-parse", "HEAD"], text=True).strip()
@@ -270,9 +264,6 @@ def main():
     require(sha256(kernel) == KERNEL_HASH, "Unexpected kernel in ISO")
     installer_ui = args.installer_ui.resolve() if args.installer_ui else None
     if installer_ui:
-        require(args.unlock and args.unlock_sha256, "Missing disk unlock helper")
-        require_regular(args.unlock)
-        require(sha256(args.unlock) == args.unlock_sha256, "Disk unlock helper digest mismatch")
         require(args.lapis_update_runtime, "Installer requires a verified runtime")
         require_regular(installer_ui)
         require(sha256(installer_ui) == args.installer_sha256, "Installer digest mismatch")
@@ -282,6 +273,7 @@ def main():
         require(installer_ui is not None, "A lapis update runtime requires the installer")
         require(args.base_receipt and args.archive_keyring, "Missing base receipt or archive keyring")
         receipt_bytes = args.base_receipt.read_bytes()
+        import hashlib
         require(hashlib.sha256(receipt_bytes).hexdigest() == BASE_RECEIPT_HASH, "Wrong base receipt")
         delta = json.loads(receipt_bytes)
         require(delta["iso"] == ISO_HASH and delta["files"] > 0, "Unverified base ISO")
@@ -297,11 +289,7 @@ def main():
         delta["packages"] = package_gate.extract(args.lapis_update_runtime, args.archive_keyring,
                                                   source, update_runtime.BINARIES)
         update_bundle = (source, {name: sha256(source / name) for name in delta["paths"]}, delta)
-    files, packed = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle, args.unlock)
-    if installer_ui:
-        helper = "usr/lib/enzimos-lapis/installer/usr/lib/enzimos-lapis/target/usr/lib/enzimos-lapis/unlock"
-        require(hashlib.sha256(files[helper][1]).hexdigest() == args.unlock_sha256,
-                "Disk unlock helper changed during assembly")
+    files, packed = stage_initrd(stock, initrd, archive, installer_ui, kit, update_bundle)
     boot_set = build_boot_set(kernel, initrd, work, kit / "vendor", key, archive, run)
     payload = work / "payload.cpio" if packed else None
     parts = write_disk(output, iso, boot_set, gpt, payload)
@@ -312,7 +300,7 @@ def main():
             "Uncommitted board sources")
     digest = sha256(output)
     information = dict(
-        board_revision=revision, installer_sha256=args.installer_sha256, unlock_sha256=args.unlock_sha256,
+        board_revision=revision, installer_sha256=args.installer_sha256,
         image=output.name, sha256=digest, size=output.stat().st_size,
         iso_sha256=ISO_HASH, kernel_sha256=KERNEL_HASH,
         initramfs_sha256=sha256(initrd), cmdline=CMDLINE,

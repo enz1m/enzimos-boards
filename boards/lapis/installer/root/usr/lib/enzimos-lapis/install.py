@@ -221,13 +221,12 @@ def answers():
     for number, entry in enumerate(entries, 1):
         name, sep, body = entry.partition("=")
         key = name.removeprefix("ENZIMOS_")
-        require(sep and name.startswith("ENZIMOS_") and key in fields | {"AUTOMATIC_UNLOCK"},
+        require(sep and name.startswith("ENZIMOS_") and key in fields,
                 f"Unknown or malformed installer answer on line {number}")
         require(key not in settings, f"Duplicate installer answer ENZIMOS_{key}")
         require(all(ord(c) >= 32 and ord(c) != 127 for c in body),
                 f"ENZIMOS_{key} contains a control character")
         settings[key] = body
-    require(settings.get("AUTOMATIC_UNLOCK", "no") in {"yes", "no"}, "Invalid automatic unlock choice")
     missing = fields - settings.keys()
     require(not missing, "Missing installer answers: " + ", ".join(sorted(missing)))
     require(settings["PARTITION_MODE"] == "lapis", "ENZIMOS_PARTITION_MODE must be lapis")
@@ -345,9 +344,6 @@ def configure_target(root, filesystem, luks, settings):
     line("setting up the desktop")
     shutil.copytree(HERE / "target", root, dirs_exist_ok=True)
     runtime = root / "usr/lib/enzimos-lapis"
-    (runtime / "unlock").chmod(0o700)
-    put(root, r"etc/systemd/system/systemd-cryptsetup@enzimos\x2dcrypt.service.d/10-lapis.conf",
-        (HERE / "10-lapis.conf").read_text().replace("@UUID@", luks))
     shutil.copytree(HERE / "licenses", root / "usr/share/licenses/enzimos-lapis", dirs_exist_ok=True)
     mkdir_parents(runtime / "lapis")
     for name in ("slot.py", "confirm-slot.py", "lapis/__init__.py", "lapis/common.py", "lapis/gpt.py"):
@@ -683,6 +679,7 @@ def install():
                  "--label", "enzimOS", "--pbkdf", "argon2id", "--pbkdf-memory", "524288",
                  "--iter-time", "2000", "--key-file", "-", userdata], input=secret)
             run(["cryptsetup", "open", "--key-file", "-", userdata, MAPPER], input=secret)
+            del secret
             storage.callback(run, ["cryptsetup", "close", MAPPER])
             mapped = Path("/dev/mapper", MAPPER)
             run(["mkfs.btrfs", "-f", "-L", "enzimOS", mapped])
@@ -690,12 +687,6 @@ def install():
             populate(storage, root, mapped, filesystem, luks, settings)
             stage_apps(storage, root)
             update = prepare_boot(root, target, luks, baseline, scratch)
-            if settings.get("AUTOMATIC_UNLOCK") == "yes":
-                result = subprocess.run([root / "usr/lib/enzimos-lapis/unlock", userdata, "tpm"],
-                                        input=secret, check=False)
-                if result.returncode:
-                    line("Automatic unlock unavailable. Use the disk passphrase at startup.")
-            del secret
             os.sync()
         publish_boot(fd, target, baseline, update)
         os.sync()

@@ -28,12 +28,6 @@ def parse(values):
 
 
 class InstallAnswers(unittest.TestCase):
-    def test_automatic_unlock_requires_an_explicit_choice(self):
-        self.assertNotIn("AUTOMATIC_UNLOCK", parse(ANSWERS))
-        self.assertEqual(parse(ANSWERS | {"AUTOMATIC_UNLOCK": "yes"})["AUTOMATIC_UNLOCK"], "yes")
-        with self.assertRaisesRegex(RuntimeError, "automatic unlock"):
-            parse(ANSWERS | {"AUTOMATIC_UNLOCK": "unknown"})
-
     def test_media_verification_accepts_both_answers(self):
         for value in ("yes", "no"):
             with self.subTest(value=value):
