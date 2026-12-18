@@ -35,6 +35,7 @@ class InstallAnswers(unittest.TestCase):
         self.assertIn('"XkbVariant" ",phonetic_YAZHERTY"', config)
         self.assertIn('"XkbOptions" "grp:alt_shift_toggle"', config)
         self.assertNotIn("XkbOptions", keyboard_config("hu"))
+        self.assertNotIn("XkbOptions", keyboard_config("ru(cv_latin)"))
         with self.assertRaises(RuntimeError):
             parse(ANSWERS | {"XKB_LAYOUT": "us,ru(bad/name)"})
 
