@@ -548,8 +548,8 @@ def prepare_boot(root, target, luks, baseline, scratch):
         "rootflags=subvol=enzimos-root rw rd.systemd.gpt_auto=no systemd.gpt_auto=no "
         "modprobe.blacklist=xe,snd_sof_pci_intel_ptl snd_intel_dspcfg.dsp_driver=3 "
         "snd_intel_sdw_acpi.sdw_link_mask=0xF mem_sleep_default=s2idle console=tty0 panic=30 "
-        "quiet splash plymouth.ignore-serial-consoles loglevel=0 rd.systemd.show_status=false "
-        "systemd.show_status=false rd.udev.log_level=0 udev.log_level=0 vt.global_cursor_default=0 fbcon=vc:2-63,nodefer"
+        "quiet splash plymouth.ignore-serial-consoles loglevel=2 rd.systemd.show_status=error "
+        "systemd.show_status=error vt.global_cursor_default=0 fbcon=vc:2-63,nodefer"
     )
     put(root, "etc/kernel/cmdline", cmdline + "\n")
     control = root / "var/lib/enzimos-control/lapis"

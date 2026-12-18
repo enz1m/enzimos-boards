@@ -53,6 +53,7 @@ def prepare(stock, squashfs):
     dropin = "usr/lib/systemd/system/plymouth-start.service.d"
     main[dropin + "/10-firmware-display.conf"] = (
         0o100644, b"[Unit]\nAfter=systemd-modules-load.service\n")
+    main["usr/bin/chvt"] = (0o100755, read_live(squashfs, "usr/bin/chvt"))
     intel = "kernel/x86/microcode/GenuineIntel.bin"
     patches = []
     for stepping in ("02", "03"):
@@ -71,7 +72,8 @@ def prepare(stock, squashfs):
     names = display + main[config][1].decode().split()
     main[config] = (0o100644, ("\n".join(names) + "\n").encode())
     names += ["xhci_pci", "usb_storage", "uas", "sd_mod", "nvme", "vmd", "i8042", "atkbd",
-              "usbhid", "hid_generic", "bochs", "virtio_gpu"]
+              "usbhid", "hid_generic", "cros_ec", "cros_ec_lpcs", "cros_ec_keyb",
+              "intel_quicki2c", "hid_multitouch", "bochs", "virtio_gpu"]
     selected, builtin = module_files(squashfs, modules, names)
     # Xe must stay unloaded until the live root and its firmware are mounted.
     kept = {name: entry for name, entry in early.items()

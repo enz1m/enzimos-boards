@@ -12,6 +12,27 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def verify_inventory(entries, builtin):
+    require(entries.get("init") == (0o120777, b"usr/lib/systemd/systemd"), "Wrong init")
+    for path in ("usr/lib/systemd/systemd", "usr/lib/enzimos-live/live-root.sh",
+                 "usr/lib/enzimos-lapis/stage.sh", "usr/lib/plymouth/script.so",
+                 "usr/lib/plymouth/renderers/drm.so", "usr/share/plymouth/themes/enzimos/enzimos.script",
+                 "etc/systemd/system/emergency.service.d/50-boot-console.conf"):
+        require(entries.get(path, (0, b""))[1], f"Missing boot file: {path}")
+    for name in ("bash", "sh", "busybox", "chvt", "plymouth", "plymouthd", "blkid", "mount",
+                 "lsblk", "cp", "bsdtar", "sha256sum", "chroot", "touch", "udevadm", "seq"):
+        mode, body = entries.get("usr/bin/" + name, (0, b""))
+        require(mode & 0o111 and body, f"Missing boot executable: {name}")
+    paths = [path for path in entries if path.startswith("usr/lib/modules/") and entries[path][1]]
+    drivers = {Path(path).name.split(".ko")[0].replace("-", "_")
+               for path in paths + builtin.splitlines() if ".ko" in path}
+    required = set("coreboot_table framebuffer_coreboot corebootdrm xhci_pci usb_storage uas "
+                   "sd_mod nvme vmd loop squashfs overlay i8042 atkbd usbhid hid_generic cros_ec "
+                   "cros_ec_keyb cros_ec_lpcs cros_ec_proto matrix_keymap intel_quicki2c "
+                   "intel_thc hid_multitouch".split())
+    require(not required - drivers, f"Missing boot drivers: {sorted(required - drivers)}")
+
+
 def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, files, archive,
                 installer_hash, updates, packed):
     from lapis.cpio import members
@@ -66,6 +87,11 @@ def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, f
     overlay = ramdisk[len(prefix):]
     actual, _ = members(overlay)
     require(actual == files and archive(actual) == overlay, "Malformed or duplicate overlay entries")
+    early, end = members(ramdisk)
+    compressed = ramdisk[end:stock.stat().st_size].lstrip(b"\0")
+    main, _ = members(subprocess.check_output(["zstd", "-dc"], input=compressed))
+    builtin, = (stock.parent / "module-index/lib/modules").glob("*/modules.builtin")
+    verify_inventory(early | main | actual, builtin.read_text())
     actual.update(packed)
     for path in actual:
         require(not any(term in path for term in ("authorized_keys", "sshd.service", "debug_shell",

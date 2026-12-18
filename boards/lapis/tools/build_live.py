@@ -46,6 +46,9 @@ def stage_initrd(stock, output, archive, installer_ui, kit, updates=None):
                 files.setdefault(parent.as_posix(), (0o40755, b""))
         files[destination] = (mode, source.read_bytes())
 
+    emergency = "etc/systemd/system/emergency.service.d/50-boot-console.conf"
+    add(ROOT / "installer/target" / emergency, emergency)
+    add(ROOT / "installer/target" / emergency, "usr/lib/enzimos-lapis/root/" + emergency)
     add(ROOT / "live/20-lapis-layer.conf",
         "etc/systemd/system/enzimos-live-root.service.d/20-lapis-layer.conf")
     add(ROOT / "live/stage.sh", "usr/lib/enzimos-lapis/stage.sh")
@@ -71,6 +74,8 @@ def add_installer(files, add, installer_ui, kit, work, updates):
     prefix = "usr/lib/enzimos-lapis"
     overlay = f"{prefix}/installer"
     runtime = f"{overlay}/{prefix}"
+    add(ROOT / "installer/require-staging.conf",
+        "etc/systemd/system/initrd-switch-root.service.d/50-require-staging.conf")
     add(ROOT / "live/stage.sh", f"{prefix}/preview-stage.sh")
     add(ROOT / "installer/stage.sh", f"{prefix}/stage.sh")
     packed = work / "installer-ui.zst"
