@@ -233,7 +233,7 @@ def probe():
 
 def keyboard_config(entry):
     layout, _, variant = entry.partition("(")
-    if layout in ("ru", "ua"):
+    if entry in ("ru", "ua"):
         layout = "us," + layout
     options = {"XkbModel": "chromebook", "XkbLayout": layout}
     if variant:
