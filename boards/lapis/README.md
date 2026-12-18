@@ -1,7 +1,7 @@
 # enzimOS for ASUS Googlebook 14
 
 This port targets the ASUS Googlebook 14 CX9406CAA (board `lapis`) with
-the 512 GB factory layout. The board boots through Depthcharge and Android
+[whole-disk installation](../googlebook/). The board boots through Depthcharge and Android
 boot slots. It needs the Googlebook raw USB image listed on the
 [enzimOS download page](https://enzim.dev/download).
 
@@ -18,8 +18,8 @@ boot slots. It needs the Googlebook raw USB image listed on the
 4. Write the `.img` to a whole USB drive of at least 16 GB with a raw
    image writer. This erases the USB drive.
 5. Connect the drive and choose **Boot from external drive** at the developer
-   startup screen. Choose **Replace Googlebook OS** only when ready to erase
-   the internal installation. Set a disk passphrase and keep it available for
+   startup screen. Choose **Erase Disk & Install** only when ready to erase
+   all operating systems. There is no fallback slot. Set a disk passphrase and keep it available for
    first boot.
 6. Remove the installer USB after completion. Boot from internal disk,
    unlock the disk and sign in locally so the first boot slot can be confirmed.

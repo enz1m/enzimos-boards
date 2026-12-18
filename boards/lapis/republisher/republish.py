@@ -92,9 +92,14 @@ def running_disk():
     children = list(Path(f"/sys/dev/block/{os.major(node)}:{os.minor(node)}/slaves").iterdir())
     require(len(children) == 1, "Expected one LUKS backing partition")
     disk = Path("/dev", children[0].resolve().parent.name)
-    require(re.fullmatch(r"nvme[0-9]+n[0-9]+", disk.name) and not disk.is_symlink() and
-            output(["lsblk", "-dnro", "RO,RM,LOG-SEC", disk]).split() == ["0", "0", "512"],
-            "Expected a writable internal 512-byte-sector NVMe")
+    require(not disk.is_symlink(), "Unexpected disk symlink")
+    if (RUNTIME / "whole_disk.py").is_file():
+        import whole_disk
+        whole_disk.internal(Path("/sys/class/block") / disk.name)
+    else:
+        require(re.fullmatch(r"nvme[0-9]+n[0-9]+", disk.name) and
+                output(["lsblk", "-dnro", "RO,RM,LOG-SEC", disk]).split() == ["0", "0", "512"],
+                "Expected a writable internal 512-byte-sector NVMe")
     return disk, children[0].name
 
 
@@ -115,7 +120,8 @@ def locked_disk(*, readonly=False):
             if marker.exists():
                 import factory
                 factory.check_layout(marker.read_text().strip(), gpt, installed=True)
-            require(f"{disk.name}p{layout(gpt)['userdata']['index']}" == userdata, "LUKS mapper is not GPT userdata")
+            sep = "p" if disk.name[-1].isdigit() else ""
+            require(f"{disk.name}{sep}{layout(gpt)['userdata']['index']}" == userdata, "LUKS mapper is not GPT userdata")
             yield fd, size, gpt
         finally:
             os.close(fd)

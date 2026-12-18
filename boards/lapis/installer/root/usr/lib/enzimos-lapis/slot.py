@@ -98,13 +98,15 @@ def write_gpt_copy(fd, offset, body, primary, guard=None):
     require(read_region(fd, offset, len(body)) == body, "GPT read-back failed")
 
 
-def publish_tables(fd, original, primary, secondary):
+def publish_tables(fd, original, primary, secondary, *, check=None):
     secondary_offset = original.disk_bytes - len(original.secondary)
     require(len(primary) == len(original.primary) and len(secondary) == len(original.secondary),
             "GPT geometry changed")
     unchanged(fd, original)
 
     def guard():
+        if check:
+            check()
         for offset, expected in guard.expected.items():
             require(read_region(fd, offset, len(expected)) == expected, "GPT changed during publication")
 

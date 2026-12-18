@@ -8,28 +8,38 @@ module list, wake rules, slot publisher and repository stay board-specific.
 
 | Board | Status | Installation policy |
 | --- | --- | --- |
-| [Lapis](../lapis/) | Reviewed 512 GB layout | Original Xe and Cirrus SoundWire configuration |
-| [Moonstone](../moonstone/googlebook.json) | Live only | Single Xe load with PSR disabled, I²C HID and ELAN input |
-| [Ruby](../ruby/googlebook.json) | 512 GB only, community-test needed | Single Xe load with default power management and I²C HID |
+| [Lapis](../lapis/) | Whole disk | Original Xe and Cirrus SoundWire configuration |
+| [Moonstone](../moonstone/googlebook.json) | Whole disk, community-test needed | Single Xe load with PSR disabled, I²C HID and ELAN input |
+| [Ruby](../ruby/googlebook.json) | Whole disk, community-test needed | Single Xe load with default power management and I²C HID |
 
-Only Lapis and Ruby 512 GB (512110190592 bytes) have confirmed factory
-layouts. All other capacities and Moonstone are live only. Never repartition
-to bypass refusal. The [Ruby survey](https://github.com/nbarrios/lenovo-googlebook-ruby-cachyos/blob/7019334aefd3d1aa58a572555f85462a655cbdfd/docs/cachyos-ruby.md)
-confirms all 30 entries. Add a reviewed board/capacity record under
-`../lapis/installer/root/usr/lib/enzimos-lapis/layouts/<model>-<bytes>.json`
-with its complete factory geometry, evidence URL and independently verified
-release AVB key digest. The installer discovers the file automatically.
-Diagnostics expose only allowlisted labels and types alongside numeric
-geometry. A report is evidence for review, never a trusted install input.
+### Whole-disk installation
 
-Both slots require Android v4 images authenticated by the board release
-key. The preferred successful slot passes a loader check before formatting.
-Only the inactive slot and its pvmfw label change. A one-shot trial preserves
-the previous boot images and selector fallback. Formatting shared userdata
-destroys local data and Android may require full recovery even with intact
-boot images. Unlocking erases the drive and disables device security. Make
-separate recovery media with [Google's instructions](https://support.google.com/googlebook/answer/17452429?hl=en)
-using the exact model before unlocking. Recovery wipes the drive.
+Unlocking erases the device. Installation erases every operating system,
+including other Linux installations. There is no fallback slot. Back up
+your files and prepare the exact model's USB recovery media first.
+[Google recovery](https://support.google.com/googlebook/answer/17452429?hl=en)
+can restore the OS over a suitable network or from USB. It cannot restore
+your files or lost device calibration.
+
+Rebuild the patched installer UI. Previous userdata-only consent is rejected.
+The installer needs one idle, fixed internal PCIe NVMe or UFS disk with
+512-byte logical sectors and at least 80 GiB. Both 256 and 512 GB layouts
+derive from the internal Lapis offsets. Only userdata and the tail scale.
+The [Ruby survey](https://github.com/nbarrios/lenovo-googlebook-ruby-cachyos/blob/7019334aefd3d1aa58a572555f85462a655cbdfd/docs/cachyos-ruby.md)
+confirms the fixed layout. The [Moonstone port](https://github.com/FixItFoundry/googlebook-dualboot/blob/76766bcfe19b632dddb55496ad963f9961de9498/README.md)
+and all three [Google recovery images](https://dl.google.com/dl/edgedl/device/recovery/production_recovery.json)
+corroborate the boot slot numbers and sizes. USB offsets are not internal
+offsets. The [ChromiumOS GPT guide](https://www.chromium.org/chromium-os/developer-library/reference/device/disk-format/)
+explains RWFW and priority fields. The new selector arms A for one attempt
+after readback and reserves B for updates.
+
+The installer preserves named OEM, RWFW, pvmfw, desktop security and FRP
+partitions, plus recognized persist and calibration labels listed in
+`whole_disk.py`. Missing standard partitions are reported and created
+empty. There is no way to recognize renamed or unlabeled calibration data.
+A corrupt GPT or ambiguous preservation request stops the install. Moved
+data is staged in RAM and vulnerable to power loss. This is not a secure
+erase. Physical testing is still required on all three boards.
 
 Both new profiles use SDR and start SOF after Xe. Moonstone selects the
 RT721/RT1320 SoundWire topology and sensor drivers. Ruby includes the
@@ -63,18 +73,3 @@ preview removes its native backend, package worker, command wrappers and
 live sudo grant from the active filesystem. The replacement selector starts
 only the unprivileged UI. The installation path requires another
 identity check and restores the board-specific helper and limited grant.
-
-## Reinstallation
-
-The same 512 GB Lapis and Ruby profiles accept an installed disk when the
-preferred successful slot has the enzimOS pvmfw label, the expected signed
-boot images and an enzimOS LUKS2 userdata volume. The other slot may still
-hold a verified factory image or a second signed enzimOS generation. Locally
-generated AVB keys check integrity, not manufacturer identity. Legacy Lapis
-images predate the model command-line marker. The captured Lapis variant
-has both installed labels and a specific one-sector difference at the
-userdata / ota_recovery_b boundary. No tolerance is applied to other disks.
-
-A reinstall is destructive. Boot selection can fall back to the untouched
-slot, but replacing the shared encrypted volume erases the old system and
-its files. Back up first and keep matching recovery media.

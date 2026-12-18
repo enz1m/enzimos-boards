@@ -15,12 +15,13 @@ import subprocess
 import sys
 import tempfile
 import uuid
+import whole_disk
 
 from lapis.boot import build_set
 from lapis.common import output, require, run, save_json, sha256
 from lapis.cpio import archive
 from lapis.gpt import read_gpt
-from slot import confirmation_id, publish_tables, read_region, read_tables, slot_state, trial_tables, vm_partition, write_region, unchanged
+from slot import confirmation_id, publish_tables, read_region, slot_state, vm_partition, write_region, unchanged
 import update_runtime
 import fresh
 import factory
@@ -108,7 +109,7 @@ class Target:
     size: int
     gpt: object
     model: str = "lapis"
-    slots: str = ""
+    plan: object = None
 
     @property
     def parts(self):
@@ -116,7 +117,7 @@ class Target:
 
     @property
     def trial(self):
-        return factory.inactive(self.parts)
+        return "a" if self.plan else factory.inactive(self.parts)
 
     @property
     def images(self):
@@ -125,32 +126,21 @@ class Target:
     def review(self):
         result = {"disk": str(self.path), "seq": self.seq,
                   "gpt_sha256": hashlib.sha256(self.gpt.primary + self.gpt.secondary).hexdigest()}
-        result.update(model=self.model, slots_sha256=self.slots, trial=self.trial)
+        result.update(model=self.model, trial=self.trial, **self.plan.review())
         return result
 
 
 def inspect(path, model, candidates):
-    require(re.fullmatch(r"/dev/nvme[0-9]+n[0-9]+", str(path)) and
+    require(re.fullmatch(rf"/dev/{whole_disk.DISK.pattern}", str(path)) and
             not path.is_symlink() and stat.S_ISBLK(path.stat().st_mode),
-            "Expected an internal NVMe namespace")
+            "Expected an internal storage device")
     node = Path("/sys/class/block") / path.name
     seq = identity(node)
-    require((node / "removable").read_text().strip() == "0" and
-            (node / "ro").read_text().strip() == "0" and
-            output(["blockdev", "--getss", path]) == "512",
-            "Expected a writable non-removable 512-byte-sector disk")
+    device = whole_disk.internal(node)
     size = int(output(["blockdev", "--getsize64", path]))
-    factory.reference(model, size)
     with path.open("rb") as stream:
-        gpt = read_gpt(stream, size)
-        slots = factory.review_boot(stream.fileno(), gpt, model)
-        parts = {p["name"]: p for p in gpt.partitions()}
-        misc = read_region(stream.fileno(), parts["misc"]["start_lba"] * 512, 512)
-        require(misc[:32].split(b"\0", 1)[0] in (b"", b"boot-recovery"),
-                "Unexpected Googlebook misc boot command")
-    target = Target(path, seq, size, gpt, model, slots)
-    line(f"Observed Googlebook disk {path}: " + json.dumps(
-        {"disk_bytes": size, "partitions": gpt.partitions()}, ensure_ascii=True))
+        plan = whole_disk.plan(stream.fileno(), size, model, device)
+    target = Target(path, seq, size, plan.gpt, model, plan)
     parts = target.parts
     for name, guid in REQUIRED_TYPES.items():
         require(name in parts, f"Missing partition {name}")
@@ -180,7 +170,7 @@ def validate_layout(parts):
             require(size % 4096 == 0, f"Partition {name} size is not a multiple of 4096 bytes")
     require(parts["userdata"]["size"] >= 64 * 1024**3, "userdata smaller than 64 GiB")
     for name in ("vbmeta_a", "vbmeta_b"):
-        line(f"Factory {name}: " + json.dumps(slot_state(parts[name]["attributes"])))
+        line(f"Planned {name}: " + json.dumps(slot_state(parts[name]["attributes"])))
 
 
 def publish_probe(path, report):
@@ -197,18 +187,22 @@ def discover(model):
         require((HERE / f"target-{model}/usr/lib/enzimos-lapis/mkinitcpio.conf").is_file(),
                 "Missing installed Googlebook profile. " + factory.HELP)
     accepted, candidates, failures = [], [], []
-    for path in sorted(Path("/dev").glob("nvme*n*")):
-        if re.fullmatch(r"nvme[0-9]+n[0-9]+", path.name):
+    for path in sorted(Path("/dev").iterdir()):
+        if whole_disk.DISK.fullmatch(path.name):
+            try:
+                whole_disk.internal(Path("/sys/class/block") / path.name)
+            except PROBE_ERRORS:
+                continue
             try:
                 accepted.append(inspect(path, model, candidates))
             except PROBE_ERRORS as error:
                 message = f"{path}: {error}"
                 print(message, file=sys.stderr)
                 failures.append(message)
-    require(len(candidates) <= 1, "Multiple Googlebook factory disks found: " +
+    require(len(candidates) <= 1, "Multiple internal disks found: " +
             ", ".join(map(str, candidates)) + ". " + factory.HELP)
     require(len(accepted) == 1 and not failures,
-            ("; ".join(failures) or "Expected exactly one internal NVMe disk") + ". " + factory.HELP)
+            ("; ".join(failures) or "Expected one fixed internal PCIe NVMe or UFS disk with 512-byte sectors") + ". " + factory.HELP)
     if model in ("lapis", "ruby"):
         for package in factory.FINGERPRINT_PACKAGES:
             archive = HERE / "fingerprint-drivers" / package
@@ -257,13 +251,13 @@ def answers():
         settings[key] = body
     missing = fields - settings.keys()
     require(not missing, "Missing installer answers: " + ", ".join(sorted(missing)))
-    require(settings["PARTITION_MODE"] == "lapis", "ENZIMOS_PARTITION_MODE must be lapis")
+    require(settings["PARTITION_MODE"] == "googlebook-whole", "ENZIMOS_PARTITION_MODE requires whole-disk erase confirmation")
     require(not settings["PARTITION_PLAN"], "ENZIMOS_PARTITION_PLAN must be empty")
     require(settings["ERASE_CONFIRM"] == "yes", "ENZIMOS_ERASE_CONFIRM must be yes")
     require(settings["ENCRYPT"] == "yes", "ENZIMOS_ENCRYPT must be yes for Googlebook LUKS2")
     require(settings["VERIFY_MEDIA"] in {"yes", "no"}, "ENZIMOS_VERIFY_MEDIA must be yes or no")
     require(settings["FINISH"] == "reboot", "ENZIMOS_FINISH must be reboot")
-    require(re.fullmatch(r"/dev/nvme[0-9]+n[0-9]+", settings["DISK"]), "Invalid ENZIMOS_DISK")
+    require(re.fullmatch(rf"/dev/{whole_disk.DISK.pattern}", settings["DISK"]), "Invalid ENZIMOS_DISK")
     require(re.fullmatch(r"[1-9][0-9]*", settings["DISK_SEQUENCE"]), "Invalid ENZIMOS_DISK_SEQUENCE")
     for key, pattern in {
         "USER": r"[a-z_][a-z0-9_-]{0,31}",
@@ -286,9 +280,11 @@ def answers():
 
 def part_identity(target):
     part = target.parts["userdata"]
-    path = Path(f"{target.path}p{part['index']}")
+    sep = "p" if target.path.name[-1].isdigit() else ""
+    path = Path(f"{target.path}{sep}{part['index']}")
     node = Path("/sys/class/block") / path.name
-    require(Path("/dev/disk/by-partuuid", part["partuuid"]).resolve() == path and
+    require(not path.is_symlink() and stat.S_ISBLK(path.stat().st_mode) and
+            os.makedev(*map(int, (node / "dev").read_text().split(":"))) == path.stat().st_rdev and
             node.resolve().parent.name == target.path.name and
             int((node / "partition").read_text()) == part["index"] and
             int((node / "start").read_text()) == part["start_lba"] and
@@ -297,24 +293,21 @@ def part_identity(target):
     return path
 
 
+def check_device(fd, target):
+    node = Path("/sys/class/block") / target.path.name
+    require(board() == target.model and identity(node) == target.seq and
+            whole_disk.internal(node) == target.plan.device and
+            int((node / "size").read_text()) * 512 == target.size and
+            not target.path.is_symlink() and stat.S_ISBLK(os.fstat(fd).st_mode) and
+            os.fstat(fd).st_rdev == target.path.stat().st_rdev ==
+            os.makedev(*map(int, (node / "dev").read_text().split(":"))),
+            "Internal storage or board identity changed. " + factory.HELP)
+
+
 def check_storage(fd, target, userdata):
-    require(part_identity(target) == userdata and identity(Path("/sys/class/block") / target.path.name) == target.seq
-            and os.fstat(fd).st_rdev == target.path.stat().st_rdev, "Storage identity changed. " + factory.HELP)
+    check_device(fd, target)
+    require(part_identity(target) == userdata, "Storage identity changed. " + factory.HELP)
     unchanged(fd, target.gpt)
-
-
-def recheck_factory(target, fd, userdata, *, new_luks=None):
-    try:
-        gpt = read_tables(fd, target.size)
-        require(board() == target.model and gpt.primary == target.gpt.primary
-                and gpt.secondary == target.gpt.secondary
-                and os.fstat(fd).st_rdev == target.path.stat().st_rdev
-                and identity(Path("/sys/class/block") / target.path.name) == target.seq
-                and part_identity(target) == userdata
-                and factory.check_slots(fd, target.parts, target.model, target.size, new_luks=new_luks) == target.slots,
-                "Googlebook identity, disk layout or boot slots changed")
-    except PROBE_ERRORS as error:
-        raise RuntimeError(f"{error}. {factory.HELP}") from None
 
 
 def boot_regions(target, fd):
@@ -397,7 +390,7 @@ def configure_target(root, filesystem, luks, settings, model):
     mkdir_parents(runtime / "lapis")
     for name in ("slot.py", "confirm-slot.py", "lapis/__init__.py", "lapis/common.py", "lapis/gpt.py"):
         shutil.copyfile(HERE / name, runtime / name)
-    for name in ("detect.sh", "factory.py"):
+    for name in ("detect.sh", "factory.py", "whole_disk.py"):
         shutil.copyfile(HERE / name, runtime / name)
     shutil.copytree(HERE / "layouts", runtime / "layouts")
     put(root, "usr/lib/enzimos-lapis/installed-board", model + "\n")
@@ -625,16 +618,14 @@ def prepare_boot(root, target, luks, baseline, scratch):
     put(root, "etc/kernel/cmdline", cmdline + "\n")
     control = root / "var/lib/enzimos-control/lapis"
     control.mkdir(mode=0o700)
-    backup = control / "factory-boot"
-    backup.mkdir(mode=0o700)
-    for name, (_, body) in baseline.items():
-        (backup / name).write_bytes(body)
+    put(root, f"usr/lib/enzimos-lapis/layouts/{target.model}-{target.size}.json",
+        json.dumps(whole_disk.profile(target.plan)) + "\n")
     # The toolkit always emits *_a names. This is the long-lived signing key directory.
     candidate = control / "slot-a"
     manifest = build_set(kernel, initrd, cmdline, candidate, HERE / "vendor", installed=True,
                          sizes={f"{role}_a": target.parts[f"{role}_{target.trial}"]["size"]
                                 for role in factory.ROLES}, kernel_sha256=KERNEL_HASH)
-    primary, secondary = trial_tables(target.gpt, target.parts, target.trial)
+    primary, secondary = whole_disk.arm(target.gpt)
     update = {}
     checksums = {row["name"]: row["sha256"] for row in manifest["images"]}
     for role, name in zip(factory.ROLES, target.images):
@@ -676,44 +667,20 @@ def publish_boot(fd, target, baseline, update):
             "Install disk was replaced")
     for name, (offset, previous) in baseline.items():
         require(read_region(fd, offset, len(previous)) == previous, f"Original {name} changed")
-    # Do not attempt rollback writes after drift. The successful slot stays
-    # selected until the inactive payload and its readback are complete.
+    # Publish the selector only after payload readback. Slot B is reserved for updates.
     for name in (*target.images, "misc"):
         offset, previous = baseline[name]
         body = update[name]
         require(len(previous) == len(body), f"Invalid publication length for {name}")
         require(read_region(fd, offset, len(previous)) == previous, f"Original {name} changed")
-        require(identity(Path("/sys/class/block") / target.path.name) == target.seq and board() == target.model,
-                "Installation identity changed")
+        check_device(fd, target)
         unchanged(fd, target.gpt)
         write_region(fd, offset, body)
     for name in target.images:
         offset, previous = baseline[name]
         require(read_region(fd, offset, len(previous)) == update[name], f"{name} read-back failed")
-    publish_tables(fd, target.gpt, update["gpt-primary"], update["gpt-backup"])
-
-
-def verify_fallback(fd, target, scratch):
-    # Check the factory selector with the real successful slot, including
-    # Android's pvmfw. The host loader only writes to a sparse private fixture.
-    active = "b" if target.trial == "a" else "a"
-    fixture = scratch / "loader-fixture.img"
-    with fixture.open("xb") as stream:
-        stream.truncate(target.size)
-        stream.write(target.gpt.primary)
-        stream.seek(target.size - len(target.gpt.secondary))
-        stream.write(target.gpt.secondary)
-        for role in (*factory.ROLES, "pvmfw"):
-            part = vm_partition(target.parts, active) if role == "pvmfw" else target.parts[f"{role}_{active}"]
-            offset = part["start_lba"] * 512
-            stream.seek(offset)
-            stream.write(read_region(fd, offset, part["size"]))
-    result = subprocess.run([HERE / "load_android_test", "-b", "1", fixture],
-                            cwd=scratch, capture_output=True, text=True)
-    fixture.unlink()
-    require(result.returncode == 0 and "vb2api_load_kernel() returned 0" in result.stdout
-            and target.parts[f"vbmeta_{active}"]["partuuid"] in result.stdout,
-            "The preferred boot slot failed loader verification. " + factory.HELP)
+    publish_tables(fd, target.gpt, update["gpt-primary"], update["gpt-backup"],
+                   check=lambda: check_device(fd, target))
 
 
 def cleanup_scratch(scratch):
@@ -756,25 +723,28 @@ def install():
     with (LOWER / "etc/passwd").open() as stream:
         require(not any(row.split(":")[0] == username for row in stream),
                 "The account name is reserved by the system image")
-    userdata = part_identity(target)
     with ExitStack() as cleanup:
         fd = os.open(target.path, os.O_RDWR | os.O_SYNC | os.O_NOFOLLOW)
         cleanup.callback(os.close, fd)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         require(os.fstat(fd).st_rdev == target.path.stat().st_rdev and discover(board()).review() == reviewed,
-                "The opened NVMe target changed. " + factory.HELP)
+                "The opened internal target changed. " + factory.HELP)
+        line("Replacing the internal partition table. There is no fallback slot.")
+        check_device(fd, target)
+        mark_storage_write_started()
+        whole_disk.apply(fd, target.plan, lambda: check_device(fd, target))
+        fcntl.ioctl(fd, 0x125f)  # BLKRRPART, while the whole-disk lock is held
+        userdata = part_identity(target)
+        check_storage(fd, target, userdata)
         baseline = boot_regions(target, fd)
         with ExitStack() as storage:
             scratch = Path(tempfile.mkdtemp(dir=STATE))
             root = scratch / "target"
             root.mkdir()
             storage.callback(cleanup_scratch, scratch)
-            verify_fallback(fd, target, scratch)
             luks = str(uuid.uuid4())
             line("creating the enzimOS layout")
             secret = settings.pop("PASSPHRASE").encode()
-            recheck_factory(target, fd, userdata)
-            mark_storage_write_started()
             check_storage(fd, target, userdata)
             run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--uuid", luks,
                  "--label", "enzimOS", "--pbkdf", "argon2id", "--pbkdf-memory", "524288",
@@ -793,7 +763,8 @@ def install():
             stage_apps(storage, root)
             update = prepare_boot(root, target, luks, baseline, scratch)
             os.sync()
-        recheck_factory(target, fd, userdata, new_luks=luks)
+        check_storage(fd, target, userdata)
+        require(output(["cryptsetup", "luksUUID", userdata]) == luks, "New encrypted volume changed")
         publish_boot(fd, target, baseline, update)
         os.sync()
     print(f"ENZIMOS_INSTALL_PASS Googlebook slot {target.trial.upper()} verified", flush=True)

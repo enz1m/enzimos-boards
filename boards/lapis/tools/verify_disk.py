@@ -103,7 +103,7 @@ def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, f
             body = actual[root + name + ".zst"][1]
             return subprocess.check_output(["zstd", "-dc"], input=body)
         require(hashlib.sha256(unpack("installer-ui")).hexdigest() == installer_hash, "Wrong installer")
-        for path in ("install.py", "desktop-launcher-policy.py", "compositors.py", "fresh.py",
+        for path in ("install.py", "whole_disk.py", "lapis-512gb.json", "desktop-launcher-policy.py", "compositors.py", "fresh.py",
                      "target/etc/pacman.d/mirrorlist"):
             require(actual[root + path][1], f"Missing installer input: {path}")
         if updates:

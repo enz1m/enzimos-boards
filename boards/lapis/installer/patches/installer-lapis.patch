@@ -324,7 +324,7 @@ index b3b5dbe..9bcfbdc 100644
                  "ENZIMOS_PARTITION_MODE={}",
 -                if self.partition_plan.is_empty() {
 +                if lapis_mode() {
-+                    "lapis"
++                    "googlebook-whole"
 +                } else if self.partition_plan.is_empty() {
                      "erase"
                  } else {
@@ -339,11 +339,26 @@ index 9ae580d..ffabdae 100644
              Message::Install,
 -            if app.partition_choice.is_some() {
 +            if system::lapis_mode() {
-+                app.tr("Erase Googlebook OS & Install")
++                app.tr("Erase Disk & Install")
 +            } else if app.partition_choice.is_some() {
                  app.tr("Install Alongside")
              } else {
                  app.tr("Erase Disk & Install")
+@@ -552,0 +555,14 @@
++    if system::lapis_mode() {
++        let missing = std::fs::read("/run/enzimos-lapis/target.json")
++            .ok()
++            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
++            .and_then(|v| {
++                Some(v["missing"].as_array()?.iter().filter_map(|s| s.as_str()).collect::<Vec<_>>().join(", "))
++            })
++            .unwrap_or_else(|| "unknown".to_owned());
++        let mut warning = String::from("This erases the entire internal disk, including any other operating system. If anything goes wrong, you can restore the original system with Google's online recovery.\nThere is no fallback slot. Recovery needs a network or recovery USB.\nhttps://support.google.com/googlebook/answer/17452429?hl=en");
++        if !missing.is_empty() {
++            warning.push_str(&format!("\nMissing firmware partitions will be empty. Device data cannot be recovered from them ({missing})."));
++        }
++        page = page.push(install_warning("Erase the entire internal disk".to_owned(), warning, true));
++    }
 diff --git a/src/view/forms.rs b/src/view/forms.rs
 index d1f4447..6a5deb2 100644
 --- a/src/view/forms.rs
@@ -377,8 +392,8 @@ index d1f4447..6a5deb2 100644
      .spacing(20.0);
 +    if system::lapis_mode() {
 +        return page.push(
-+            enz_banner(app.tr("Replace Googlebook OS"))
-+                .body(app.tr("enzimOS uses the internal userdata partition. Your files and Googlebook OS will be erased."))
++            enz_banner("Erase the entire internal disk")
++                .body("All files and operating systems will be erased. There will be no fallback slot. Back up your files before proceeding.")
 +                .tone(BannerTone::Warning)
 +                .into_element(),
 +        ).into();
@@ -423,7 +438,7 @@ index 19652fd..61fa376 100644
 -            |i| app.disk_title(&app.disks[i]),
 -        );
 +        let warning = if system::lapis_mode() {
-+            app.tr("Googlebook OS will be erased").to_owned()
++            "Entire internal disk will be erased".to_owned()
 +        } else {
 +            let disk = app.disk.map_or_else(
 +                || app.tr("The disk").into(),

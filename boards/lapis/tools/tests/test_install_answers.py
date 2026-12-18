@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
 from install import answers, mark_storage_write_started, multilib_text, require_fresh_attempt
 
 
-ANSWERS = dict(PARTITION_MODE="lapis", PARTITION_PLAN="", DISK="/dev/nvme0n1", DISK_SEQUENCE="7",
+ANSWERS = dict(PARTITION_MODE="googlebook-whole", PARTITION_PLAN="", DISK="/dev/nvme0n1", DISK_SEQUENCE="7",
                ERASE_CONFIRM="yes", HOSTNAME="fixture", USER="fixture", FULLNAME="Fixture User",
                ENCRYPT="yes", VERIFY_MEDIA="yes", TIMEZONE="UTC", LOCALE="en_US.UTF-8",
                KEYMAP="us", XKB_LAYOUT="us", FINISH="reboot", PASSWORD="account password",
@@ -38,6 +38,10 @@ class InstallAnswers(unittest.TestCase):
                     "ENCRYPT", "VERIFY_MEDIA", "FINISH"):
             with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, f"ENZIMOS_{key}"):
                 parse(ANSWERS | {key: "invalid"})
+
+    def test_old_userdata_only_consent_is_invalid(self):
+        with self.assertRaisesRegex(RuntimeError, "ENZIMOS_PARTITION_MODE"):
+            parse(ANSWERS | {"PARTITION_MODE": "lapis"})
 
     def test_password_refusal_omits_the_secret(self):
         secret = "private" * 100

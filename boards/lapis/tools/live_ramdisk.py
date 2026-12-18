@@ -77,7 +77,7 @@ def prepare(stock, squashfs):
     display = ["coreboot_table", "framebuffer_coreboot", "corebootdrm"]
     names = display + main[config][1].decode().split()
     main[config] = (0o100644, ("\n".join(names) + "\n").encode())
-    names += ["xhci_pci", "usb_storage", "uas", "sd_mod", "nvme", "vmd", "i8042", "atkbd",
+    names += ["xhci_pci", "usb_storage", "uas", "sd_mod", "ufshcd_pci", "nvme", "vmd", "i8042", "atkbd",
               "usbhid", "hid_generic", "cros_ec", "cros_ec_lpcs", "cros_ec_keyb",
               "intel_quicki2c", "hid_multitouch", "bochs", "virtio_gpu"]
     names += googlebook.modules()
