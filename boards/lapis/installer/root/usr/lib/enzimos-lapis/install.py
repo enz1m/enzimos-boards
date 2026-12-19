@@ -441,12 +441,15 @@ def configure_target(root, filesystem, luks, settings, model):
         stream.write("\nAQ_NO_MODIFIERS=1\nAQ_NO_ATOMIC=1\n")
     environment.chmod(0o644)
     before = receipt.capture(root, receipt.CONFIG)
-    run([sys.executable, HERE / "desktop-launcher-policy.py", root])
+    has_board_runtime = (HERE / "update-runtime").is_dir()
+    if not has_board_runtime:
+        run([sys.executable, HERE / "desktop-launcher-policy.py", root])
     crypttab = f"{MAPPER} UUID={luks} none luks,x-initrd.attach\n"
     put(root, "etc/crypttab", crypttab, 0o600)
     put(root, "etc/crypttab.initramfs", crypttab, 0o600)
     put(root, "etc/plymouth/plymouthd.conf", "[Daemon]\nTheme=enzimos\nShowDelay=0\n")
-    configure_compositors(root)
+    if not has_board_runtime:
+        configure_compositors(root)
     put(root, "etc/hostname", settings["HOSTNAME"] + "\n")
     put(root, "etc/locale.conf", f"LANG={settings['LOCALE']}\n")
     put(root, "etc/vconsole.conf", f"KEYMAP={settings['KEYMAP']}\n")
@@ -455,6 +458,8 @@ def configure_target(root, filesystem, luks, settings, model):
     restore_link(root / "etc/localtime", f"/usr/share/zoneinfo/{settings['TIMEZONE']}")
     restore_link(root / "etc/resolv.conf", "/run/systemd/resolve/stub-resolv.conf")
     chroot(root, "locale-gen")
+    conf = root / "etc/pacman.conf"
+    put(root, "etc/pacman.conf", multilib_text(conf.read_text()))
     try:
         chroot(root, "pacman-key", "--init")
         chroot(root, "pacman-key", "--populate", "archlinux", "enzimos")
@@ -462,6 +467,9 @@ def configure_target(root, filesystem, luks, settings, model):
             shutil.copytree(HERE / "fingerprint-drivers", root / "run/fingerprint-drivers")
             chroot(root, "pacman", "-U", "--noconfirm", "--needed",
                    *(f"/run/fingerprint-drivers/{name}" for name in factory.FINGERPRINT_PACKAGES))
+        if not update_runtime.install(HERE, root, put, chroot, before):
+            restore_link(root / "etc/systemd/system/enzimos-live-adopt-lock.service", "/dev/null")
+            configure_update_hold(root)
     finally:
         chroot(root, "gpgconf", "--homedir", "/etc/pacman.d/gnupg", "--kill", "all")
     user = settings["USER"]
@@ -488,12 +496,9 @@ def configure_target(root, filesystem, luks, settings, model):
                  "enzimos-generation-retention.service", "enzimos-generation-retention.timer",
                  "enzimos-rolling-confirm.service", "systemd-boot-update.service"):
         restore_link(root / "etc/systemd/system" / name, "/dev/null")
-    conf = root / "etc/pacman.conf"
-    put(root, "etc/pacman.conf", multilib_text(conf.read_text()))
-    if not update_runtime.install(HERE, root, put, chroot, before):
-        restore_link(root / "etc/systemd/system/enzimos-live-adopt-lock.service", "/dev/null")
-        configure_update_hold(root)
     fresh.desktop(root, put, chroot)
+    if has_board_runtime:
+        update_runtime.verify_packages(root)
     fresh.copy_network(root)
 
 

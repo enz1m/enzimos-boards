@@ -107,13 +107,17 @@ def verify_disk(image, parts, iso_hash, kernel_hash, cmdline, stock, boot_set, f
                      "target/etc/pacman.d/mirrorlist"):
             require(actual[root + path][1], f"Missing installer input: {path}")
         if updates:
-            from update_runtime import ADMISSION, HOOKS, PUBLISHER, UNITS
+            from update_runtime import ADMISSION, HOOKS, PACKAGES, PUBLISHER, UNITS
             base = root + "update-runtime/"
             for path in (*ADMISSION, *HOOKS, *PUBLISHER, *UNITS):
                 require(actual[base + path][1], f"Missing runtime input: {path}")
             require(json.loads(actual[base + "delta.json"][1]) == updates[2], "Wrong board delta")
             require(json.loads(actual[base + "sha256.json"][1]) == updates[1], "Wrong runtime manifest")
-            for name, digest in updates[1].items():
-                body = unpack("update-runtime/" + name)
-                require(body.startswith(b"\x7fELF") and hashlib.sha256(body).hexdigest() == digest,
-                        f"Invalid installed executable: {name}")
+            require(updates[2]["packages"].keys() == PACKAGES.keys(), "Incomplete board package receipt")
+            for name, entry in updates[2]["packages"].items():
+                filename = f"{name}-{entry['version']}-{PACKAGES[name]}.pkg.tar.zst"
+                body = actual[base + "packages/" + filename][1]
+                require(hashlib.sha256(body).hexdigest() == entry["sha256"],
+                        f"Invalid board package: {filename}")
+                require(actual[base + "packages/" + filename + ".sig"][1],
+                        f"Missing board package signature: {filename}")

@@ -123,10 +123,10 @@ def stage_update_runtime(add, updates, work, destination):
     source, digests, delta = updates
     bundle = work / "update-runtime"
     bundle.mkdir()
-    for name in digests:
-        packed = bundle / (name + ".zst")
-        subprocess.run(["zstd", "-T2", "-10", "-o", packed, "--", source / name], check=True)
-        add(packed, f"{destination}/{packed.name}")
+    for name, entry in sorted(delta["packages"].items()):
+        filename = f"{name}-{entry['version']}-{package_gate.PACKAGES[name]}.pkg.tar.zst"
+        for item in (filename, filename + ".sig"):
+            add(source / "packages" / item, f"{destination}/packages/{item}")
     from lapis.common import save_json
     receipt = bundle / "sha256.json"
     save_json(receipt, digests, 0o644)

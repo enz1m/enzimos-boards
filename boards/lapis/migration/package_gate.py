@@ -4,6 +4,7 @@ import gzip
 import hashlib
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 
@@ -70,9 +71,12 @@ def verify_archive(archive, package, version, selected=None):
                 require(hashlib.sha256(data).hexdigest().encode() == attrs[b"sha256digest"],
                         f"Digest mismatch: {name}")
                 if name == ".PKGINFO":
+                    lines = data.decode().splitlines()
                     for field, value in (("pkgname", package), ("pkgver", version), ("arch", PACKAGES[package])):
-                        require([line for line in data.decode().splitlines() if line.startswith(field + " = ")]
+                        require([line for line in lines if line.startswith(field + " = ")]
                                 == [f"{field} = {value}"], f"Incorrect {field} in {archive}")
+                    require("provides = enzimos-lapis-runtime-abi=1" in lines,
+                            f"Missing board runtime capability in {archive}")
                 if data.startswith(b"#!/bin/sh\nLD_LIBRARY_PATH="):
                     match = re.search(rb' exec (/usr/lib/[^ ]+) "\$@"\n', data)
                     require(match, f"Malformed wrapper: {name}")
@@ -110,6 +114,8 @@ def extract(directory, keyring, destination, binaries):
 
     verify(db)
     destination.mkdir(mode=0o700)
+    archive_dir = destination / "packages"
+    archive_dir.mkdir(mode=0o700)
     packages = {}
     with tarfile.open(db) as database:
         for entry in database:
@@ -128,9 +134,12 @@ def extract(directory, keyring, destination, binaries):
             selected = {relative: destination / binary for binary, relative in binaries.items()}
             selected["scene"] = destination / "scene"
             verify_archive(path, name, version, selected)
+            shutil.copyfile(path, archive_dir / filename)
+            shutil.copyfile(path.with_name(filename + ".sig"), archive_dir / (filename + ".sig"))
             packages[name] = {"version": version, "sha256": digest}
     require(packages.keys() == PACKAGES.keys(), "Incomplete board repository")
-    require({p.name for p in destination.iterdir()} == set(binaries) | {"scene"}, "Missing runtime executables")
+    require({p.name for p in destination.iterdir() if p.is_file()} == set(binaries) | {"scene"},
+            "Missing runtime executables")
     require(len({p["version"].rsplit(".", 1)[-1] for p in packages.values()}) == 1,
             "Mixed board release suffixes")
     return packages
