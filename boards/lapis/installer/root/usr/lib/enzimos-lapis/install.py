@@ -34,7 +34,7 @@ MEDIA = Path("/run/enzimos-live/media/enzimos")
 LOWER = Path("/run/enzimos-live/lower")
 KERNEL = "7.3.9-arch1-1"
 KERNEL_HASH = "39a4c5b07638dd350a45afdf6745d7fda740d0f9b5ef0e264f116152de82698c"
-SYSTEM_HASH = "fd4e83def47d6ea566536ec29b2aae45aad9db4d0ae25ae1739e7e2322ff0760"
+SYSTEM_HASH = "e2c703776a7885a6091e6c9f2ea4bef19dc3c60ff038a558ce9b9b29f33453c4"
 OFFLINE_METADATA = {
     "flatpak/apps.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "flatpak/flathub.flatpakrepo": "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a",
