@@ -63,3 +63,66 @@ class ReleaseTests(unittest.TestCase):
                            return_value=CompletedProcess([], 1, bad_out, bad_err))):
             with self.assertRaisesRegex(ValueError, "integrity mismatches"):
                 update_runtime.verify_packages(Path("/mnt"))
+
+    def test_stage_hooks_exclude_npu_firmware_updates(self):
+        import fnmatch
+
+        def matches_path_trigger(hook_text, paths):
+            targets = []
+            in_path = False
+            for raw in hook_text.splitlines():
+                line = raw.strip()
+                if line == "[Trigger]":
+                    in_path = False
+                elif line == "Type = Path":
+                    in_path = True
+                elif in_path and line.startswith("Target = "):
+                    targets.append(line.split("=", 1)[1].strip())
+            # Match libalpm's reverse-order Target evaluation: last matching rule wins.
+            for path in paths:
+                matched = False
+                for pattern in targets:
+                    if pattern.startswith("!"):
+                        if fnmatch.fnmatch(path, pattern[1:]):
+                            matched = False
+                    elif fnmatch.fnmatch(path, pattern):
+                        matched = True
+                if matched:
+                    return True
+            return False
+
+        vpu_only = [
+            "usr/lib/firmware/",
+            "usr/lib/firmware/updates/",
+            "usr/lib/firmware/updates/intel/",
+            "usr/lib/firmware/updates/intel/vpu/",
+            "usr/lib/firmware/updates/intel/vpu/vpu_50xx_v1.bin",
+            "usr/lib/libze_intel_npu.so.1.39.1",
+        ]
+        sibling_fw = ["usr/lib/firmware/iwlwifi-bz-b0-fm-c0.ucode.zst"]
+        microcode = ["usr/lib/firmware/intel-ucode/06-cc-00"]
+
+        hooks = ROOT / "republisher/hooks"
+        for name in ("00-enzimos-lapis-stage.hook", "zz-enzimos-lapis-stage.hook"):
+            text = (hooks / name).read_text()
+            self.assertFalse(matches_path_trigger(text, vpu_only), name)
+            self.assertTrue(matches_path_trigger(text, sibling_fw), name)
+            self.assertTrue(matches_path_trigger(text, microcode), name)
+            self.assertTrue(matches_path_trigger(text, vpu_only + sibling_fw), name)
+
+    def test_first_boot_ai_marker_follows_unit_presence(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            unit = root / "usr/lib/systemd/system/enzimos-ai-hardware-setup.service"
+            marker = root / "etc/enzimos/ai-components-first-boot.json"
+            # Absent unit -> no marker written.
+            install.write_ai_first_boot_marker(root)
+            self.assertFalse(marker.exists())
+            # Present unit -> marker lists all three Intel OpenVINO components.
+            unit.parent.mkdir(parents=True, exist_ok=True)
+            unit.write_text("[Unit]\nDescription=test\n")
+            install.write_ai_first_boot_marker(root)
+            self.assertEqual(
+                marker.read_text(),
+                '["enzimos-openvino","enzimos-openvino-gpu","enzimos-openvino-npu"]\n',
+            )

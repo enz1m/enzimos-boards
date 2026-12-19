@@ -496,10 +496,17 @@ def configure_target(root, filesystem, luks, settings, model):
                  "enzimos-generation-retention.service", "enzimos-generation-retention.timer",
                  "enzimos-rolling-confirm.service", "systemd-boot-update.service"):
         restore_link(root / "etc/systemd/system" / name, "/dev/null")
+    write_ai_first_boot_marker(root)
     fresh.desktop(root, put, chroot)
     if has_board_runtime:
         update_runtime.verify_packages(root)
     fresh.copy_network(root)
+
+
+def write_ai_first_boot_marker(root):
+    if (root / "usr/lib/systemd/system/enzimos-ai-hardware-setup.service").is_file():
+        put(root, "etc/enzimos/ai-components-first-boot.json",
+            '["enzimos-openvino","enzimos-openvino-gpu","enzimos-openvino-npu"]\n')
 
 
 def multilib_text(config):
