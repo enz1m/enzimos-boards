@@ -32,7 +32,7 @@ and answer stream. A live-only preview can omit `--installer-ui`.
 
 For installation media set `FINGERPRINT_DRIVERS` and pass `--fingerprint-drivers DIR`. Put
 `libfprint-tod-enzimos-1.94.100-1-x86_64.pkg.tar.zst` and
-`enzimos-driver-fpmcu-tod-0.1.0-6-x86_64.pkg.tar.zst` with their detached
+`enzimos-driver-fpmcu-tod-0.1.0-8-x86_64.pkg.tar.zst` with their detached
 `.sig` files in DIR. The builder checks archive signatures and metadata.
 Lapis and Ruby install them. Without this bundle both refuse before disk writes.
 Live previews do not install the driver.
