@@ -465,3 +465,99 @@ index 19652fd..61fa376 100644
                      .size(TextSize::Callout)
                      .tone(TextTone::Danger)
                      .width(Length::Fill)
+diff --git a/assets/locales/zh-Hans.ftl b/assets/locales/zh-Hans.ftl
+--- a/assets/locales/zh-Hans.ftl
++++ b/assets/locales/zh-Hans.ftl
+@@ -302,3 +302,12 @@
+ app-unlock-fallback = 没有匹配的控制台布局。磁盘密码短语和启动过程请使用 { $arg0 }。
+ app-unlock-keymap = 磁盘解锁使用 { $arg0 } 控制台键盘映射。某些符号可能不同。
+ app-unlock-ascii = 磁盘解锁请使用英语（美国）字符。
++app-erase-googlebook-os-install = 抹掉 Googlebook OS 并安装
++app-googlebook-disk-unavailable = Googlebook 磁盘不可用
++app-the-installation-target-could-not-be-verified = 无法验证安装目标。
++app-replace-googlebook-os = 替换 Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS 将使用内部 userdata 分区。你的文件和 Googlebook OS 将被抹掉。
++app-disk-encryption-is-required = 必须加密磁盘
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = 每次启动 Googlebook 时都要输入此 LUKS2 密码。
++app-googlebook-os-will-be-erased = Googlebook OS 将被抹掉
++app-no-supported-googlebook-factory-disk-found = 未找到受支持的 Googlebook 原厂磁盘。
+diff --git a/assets/locales/ja.ftl b/assets/locales/ja.ftl
+--- a/assets/locales/ja.ftl
++++ b/assets/locales/ja.ftl
+@@ -302,3 +302,12 @@
+ app-unlock-fallback = 一致するコンソール レイアウトがありません。ディスクのパスフレーズと起動時に { $arg0 } を使用します。
+ app-unlock-keymap = ディスクのロック解除には、{ $arg0 } コンソール マップが使用されます。一部の記号が異なる場合があります。
+ app-unlock-ascii = ディスクのロック解除には英語 (米国) 文字を使用してください。
++app-erase-googlebook-os-install = Googlebook OS を消去してインストール
++app-googlebook-disk-unavailable = Googlebook のディスクを利用できません
++app-the-installation-target-could-not-be-verified = インストール先を確認できませんでした。
++app-replace-googlebook-os = Googlebook OS を置き換える
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS は内蔵ディスクの userdata パーティションを使用します。ファイルと Googlebook OS は消去されます。
++app-disk-encryption-is-required = ディスクの暗号化が必要です
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Googlebook を起動するたびに、この LUKS2 パスフレーズを入力してください。
++app-googlebook-os-will-be-erased = Googlebook OS は消去されます
++app-no-supported-googlebook-factory-disk-found = 対応する Googlebook の出荷時ディスクが見つかりません。
+diff --git a/assets/locales/id.ftl b/assets/locales/id.ftl
+--- a/assets/locales/id.ftl
++++ b/assets/locales/id.ftl
+@@ -302,3 +302,12 @@
+ app-unlock-fallback = Tidak ada tata letak konsol yang cocok. Gunakan { $arg0 } untuk frasa sandi disk dan saat boot.
+ app-unlock-keymap = Buka kunci disk menggunakan peta konsol { $arg0 }. Beberapa simbol mungkin berbeda.
+ app-unlock-ascii = Gunakan karakter bahasa Inggris (AS) untuk membuka kunci disk.
++app-erase-googlebook-os-install = Hapus Googlebook OS dan instal
++app-googlebook-disk-unavailable = Disk Googlebook tidak tersedia
++app-the-installation-target-could-not-be-verified = Tujuan instalasi tidak dapat diverifikasi.
++app-replace-googlebook-os = Ganti Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS menggunakan partisi userdata internal. File Anda dan Googlebook OS akan dihapus.
++app-disk-encryption-is-required = Enkripsi disk diperlukan
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Masukkan frasa sandi LUKS2 ini setiap kali Googlebook dinyalakan.
++app-googlebook-os-will-be-erased = Googlebook OS akan dihapus
++app-no-supported-googlebook-factory-disk-found = Tidak ditemukan disk bawaan Googlebook yang didukung.
+diff --git a/assets/locales/ru.ftl b/assets/locales/ru.ftl
+--- a/assets/locales/ru.ftl
++++ b/assets/locales/ru.ftl
+@@ -302,3 +302,12 @@
+ app-unlock-fallback = Нет подходящей раскладки консоли. Используйте { $arg0 } в качестве парольной фразы диска и при загрузке.
+ app-unlock-keymap = Разблокировка диска использует карту консоли { $arg0 }. Некоторые символы могут отличаться.
+ app-unlock-ascii = Используйте символы английского языка (США) для разблокировки диска.
++app-erase-googlebook-os-install = Стереть Googlebook OS и установить
++app-googlebook-disk-unavailable = Диск Googlebook недоступен
++app-the-installation-target-could-not-be-verified = Не удалось проверить место установки.
++app-replace-googlebook-os = Заменить Googlebook OS
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS использует внутренний раздел userdata. Ваши файлы и Googlebook OS будут удалены.
++app-disk-encryption-is-required = Требуется шифрование диска
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = Вводите эту парольную фразу LUKS2 при каждом запуске Googlebook.
++app-googlebook-os-will-be-erased = Googlebook OS будет удалена
++app-no-supported-googlebook-factory-disk-found = Поддерживаемый заводской диск Googlebook не найден.
+diff --git a/assets/locales/hi.ftl b/assets/locales/hi.ftl
+--- a/assets/locales/hi.ftl
++++ b/assets/locales/hi.ftl
+@@ -302,3 +302,12 @@
+ app-unlock-fallback = कोई मेल खाता कंसोल लेआउट नहीं. डिस्क पासफ़्रेज़ और बूट के लिए { $arg0 } का उपयोग करें।
+ app-unlock-keymap = डिस्क अनलॉक { $arg0 } कंसोल मैप का उपयोग करता है। कुछ प्रतीक भिन्न हो सकते हैं.
+ app-unlock-ascii = डिस्क अनलॉक के लिए अंग्रेजी (यूएस) अक्षरों का उपयोग करें।
++app-erase-googlebook-os-install = Googlebook OS मिटाएँ और इंस्टॉल करें
++app-googlebook-disk-unavailable = Googlebook डिस्क उपलब्ध नहीं है
++app-the-installation-target-could-not-be-verified = इंस्टॉलेशन के लिए चुने गए स्थान की पुष्टि नहीं हो सकी।
++app-replace-googlebook-os = Googlebook OS बदलें
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS आंतरिक userdata विभाजन का उपयोग करता है। आपकी फ़ाइलें और Googlebook OS मिटा दिए जाएँगे।
++app-disk-encryption-is-required = डिस्क एन्क्रिप्शन आवश्यक है
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = हर बार Googlebook शुरू होने पर यह LUKS2 पासफ़्रेज़ दर्ज करें।
++app-googlebook-os-will-be-erased = Googlebook OS मिटा दिया जाएगा
++app-no-supported-googlebook-factory-disk-found = कोई समर्थित मूल Googlebook डिस्क नहीं मिली।
+diff --git a/assets/locales/bn.ftl b/assets/locales/bn.ftl
+--- a/assets/locales/bn.ftl
++++ b/assets/locales/bn.ftl
+@@ -302,3 +302,12 @@
+ app-unlock-fallback = কোন মিল কনসোল লেআউট. ডিস্ক পাসফ্রেজ এবং বুট করার সময় { $arg0 } ব্যবহার করুন।
+ app-unlock-keymap = ডিস্ক আনলক { $arg0 } কনসোল মানচিত্র ব্যবহার করে। কিছু প্রতীক ভিন্ন হতে পারে।
+ app-unlock-ascii = ডিস্ক আনলকের জন্য ইংরেজি (মার্কিন) অক্ষর ব্যবহার করুন।
++app-erase-googlebook-os-install = Googlebook OS মুছে ইনস্টল করুন
++app-googlebook-disk-unavailable = Googlebook ডিস্ক উপলব্ধ নেই
++app-the-installation-target-could-not-be-verified = ইনস্টলেশনের জন্য নির্বাচিত স্থান যাচাই করা যায়নি।
++app-replace-googlebook-os = Googlebook OS প্রতিস্থাপন করুন
++app-enzimos-uses-the-internal-userdata-partition-your-files-and-googlebook-os-will-be-erased = enzimOS অভ্যন্তরীণ userdata পার্টিশন ব্যবহার করে। আপনার ফাইল এবং Googlebook OS মুছে ফেলা হবে।
++app-disk-encryption-is-required = ডিস্ক এনক্রিপশন আবশ্যক
++app-enter-this-luks2-passphrase-whenever-the-googlebook-starts = প্রতিবার Googlebook চালু হলে এই LUKS2 পাসফ্রেজ লিখুন।
++app-googlebook-os-will-be-erased = Googlebook OS মুছে ফেলা হবে
++app-no-supported-googlebook-factory-disk-found = কোনো সমর্থিত আসল Googlebook ডিস্ক পাওয়া যায়নি।
