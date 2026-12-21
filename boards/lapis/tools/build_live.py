@@ -15,8 +15,8 @@ import googlebook
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
-ISO_HASH = "734f87f7372fc8b0e174e9285506c99fe265fad023172a59b5cc5bc928c3d7c8"
-BASE_RECEIPT_HASH = "99c77af782067b94fed2db878241b4f9fb969c1e1773be9e41f80bf89ea38578"
+ISO_HASH = "9794fdd9c5f07b7cc43c79c243cc23ea3d4d308ded9c102222fe870eadff36c9"
+BASE_RECEIPT_HASH = "126f737ce92ec6fc737368b1fff122e941b923ab3ed601bad89988ffeab2c484"
 KERNEL_HASH = "39a4c5b07638dd350a45afdf6745d7fda740d0f9b5ef0e264f116152de82698c"
 CMDLINE = (
     "rd.systemd.gpt_auto=no systemd.gpt_auto=no "
