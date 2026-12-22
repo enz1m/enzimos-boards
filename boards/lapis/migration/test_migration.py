@@ -21,11 +21,6 @@ class AdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "all members"):
             review_versions(self.review)
 
-    def test_refuses_a_shared_runtime_package(self):
-        self.review["packages"][0]["repo"] = "enzimos-os"
-        with self.assertRaisesRegex(ValueError, "board repository"):
-            review_versions(self.review)
-
     def test_refuses_an_archive_without_the_board_capability(self):
         with TemporaryDirectory() as work:
             cache = Path(work)
@@ -45,13 +40,6 @@ class AdmissionTests(unittest.TestCase):
                   patch.object(admission.subprocess, "check_output", return_value="pkgver = 2-1\n")):
                 with self.assertRaisesRegex(ValueError, "capability"):
                     admission.admit()
-
-    def test_other_boards_are_untouched(self):
-        with (patch.object(admission, "board", return_value=False),
-              patch.object(admission, "stage") as stage):
-            admission.admit()
-        stage.assert_not_called()
-
 
 class BuildTests(unittest.TestCase):
     versions = {

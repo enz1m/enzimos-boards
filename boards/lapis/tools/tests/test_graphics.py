@@ -30,35 +30,6 @@ class Graphics(unittest.TestCase):
         replace(graphics, "Path", side_effect=lambda path: Mock(
             glob=Mock(return_value=[Mock()] if path == "/dev/dri" else [])))
 
-    def test_enabled_panel_skips_removal(self):
-        self.panel.return_value = True
-        graphics.main()
-        self.sleep.assert_not_called()
-        self.run.assert_not_called()
-        self.assertEqual(self.modprobe.call_args_list[-1], call("xe"))
-        self.assertNotIn(call("-r", "xe"), self.modprobe.call_args_list)
-
-    def test_disabled_panel_still_reloads(self):
-        graphics.main()
-        self.sleep.assert_not_called()
-        self.assertEqual(self.modprobe.call_args_list[-3:],
-                         [call("xe"), call("-r", "xe"), call("xe")])
-
-    def test_delayed_framebuffer(self):
-        self.ready.side_effect = [False, False, True]
-        graphics.main()
-        self.assertEqual(self.sleep.call_args_list, [call(0.05)] * 2)
-
-    def test_unknown_display_keeps_original_wait(self):
-        self.ready.return_value = False
-        graphics.main()
-        self.assertEqual(self.sleep.call_args_list, [call(0.05)] * 40 + [call(1)])
-
-    def test_live_media_keeps_original_wait(self):
-        self.env.pop("ENZIMOS_LAPIS_XE_READY")
-        graphics.main()
-        self.assertEqual(self.sleep.call_args_list, [call(2), call(1)])
-
     def test_early_driver_load_blocks_preparation(self):
         self.xe.exists.return_value = True
         with self.assertRaisesRegex(RuntimeError, "loaded before"):

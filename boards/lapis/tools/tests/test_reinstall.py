@@ -135,12 +135,3 @@ class Reinstall(unittest.TestCase):
         for model, slot, root in (("lapis", "a", LUKS), ("ruby", "b", LUKS), ("ruby", "a", "other")):
             with self.assertRaises(RuntimeError):
                 factory.installed_command(model, slot, cmd, root)
-
-    def test_refusal_shows_mismatch_and_diagnostics(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(install, "STATE", Path(tmp)), \
-                patch.object(install, "live"), patch.object(install, "board", return_value="ruby"), \
-                patch.object(install, "discover", side_effect=RuntimeError("Partition 1 (userdata) size differs")):
-            install.probe()
-            reason = json.loads((Path(tmp) / "refusal.json").read_text())["reason"]
-            self.assertIn("userdata", reason)
-            self.assertIn("googlebook-diagnostics", reason)

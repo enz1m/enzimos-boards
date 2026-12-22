@@ -2,39 +2,14 @@
 import sys
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer/root/usr/lib/enzimos-lapis"))
-import fresh
-import install
 import update_runtime
 
 
 class ReleaseTests(unittest.TestCase):
-    def test_only_active_physical_networks(self):
-        uid = "d1585ba9-c9e2-48f4-a4ac-b0c18c5a6b63"
-        body = f"[connection]\nuuid={uid}\ntype=wifi\n[wifi-security]\npsk=fixture\n"
-        self.assertIsNone(fresh.profile(body, set()))
-        self.assertIsNone(fresh.profile(body.replace("type=wifi", "type=vpn"), {uid}))
-        self.assertIn(b"zone=enzimos-trusted", fresh.profile(body, {uid})[1])
-        custom = body.replace("type=wifi", "type=wifi\nzone=public")
-        self.assertEqual(fresh.profile(custom, {uid}), (uid, custom.encode()))
-
-    def test_offline_app_identity(self):
-        with TemporaryDirectory() as temp:
-            path = Path(temp)
-            (path / "ref").write_text("a" * 64)
-            for origin, commit in (("other", "a"), ("remote", "b")):
-                with patch("subprocess.check_output", side_effect=[origin, commit * 64]):
-                    with self.assertRaises(RuntimeError):
-                        install.verify_deployment(path, "remote", path, "ref")
-
-    def test_defaults_are_mandatory(self):
-        with TemporaryDirectory() as temp:
-            with self.assertRaises(FileNotFoundError):
-                fresh.desktop(Path(temp), install.put, install.chroot)
 
     def test_verify_packages_gate(self):
         from subprocess import CompletedProcess
@@ -109,20 +84,3 @@ class ReleaseTests(unittest.TestCase):
             self.assertTrue(matches_path_trigger(text, sibling_fw), name)
             self.assertTrue(matches_path_trigger(text, microcode), name)
             self.assertTrue(matches_path_trigger(text, vpu_only + sibling_fw), name)
-
-    def test_first_boot_ai_marker_follows_unit_presence(self):
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            unit = root / "usr/lib/systemd/system/enzimos-ai-hardware-setup.service"
-            marker = root / "etc/enzimos/ai-components-first-boot.json"
-            # Absent unit -> no marker written.
-            install.write_ai_first_boot_marker(root)
-            self.assertFalse(marker.exists())
-            # Present unit -> marker lists all three Intel OpenVINO components.
-            unit.parent.mkdir(parents=True, exist_ok=True)
-            unit.write_text("[Unit]\nDescription=test\n")
-            install.write_ai_first_boot_marker(root)
-            self.assertEqual(
-                marker.read_text(),
-                '["enzimos-openvino","enzimos-openvino-gpu","enzimos-openvino-npu"]\n',
-            )

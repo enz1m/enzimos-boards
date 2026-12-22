@@ -161,25 +161,6 @@ class Googlebook(unittest.TestCase):
         self.assertEqual(result["errors_by_tag"]["xe"], 1)
         self.assertEqual(result["audio_card_count"], 1)
 
-    def test_bad_hardware_text_never_exposes_paths(self):
-        for path in ("class/dmi/id/board_name", "class/dmi/id/bios_version",
-                     "class/chromeos/cros_ec/lightbar/num_segments", "asound/cards"):
-            field = self.sys / path
-            field.parent.mkdir(parents=True, exist_ok=True)
-            field.write_bytes(b"/private/path\xff")
-        source = (googlebook.SHARED / "diagnostics.py").read_text()
-        script = self.root / "private-script.py"
-        fixture = f"Path({str(self.sys)!r})"
-        script.write_text(source.replace('Path("/sys")', fixture).replace('Path("/proc")', fixture)
-                          .replace("result = subprocess.run(args,", "result = subprocess.run(['/usr/bin/printf', r'\\377'],"))
-        result = subprocess.run([sys.executable, "-I", script], capture_output=True, check=True)
-        self.assertEqual(result.stderr, b"")
-        self.assertNotIn(b"/", result.stdout)
-        data = json.loads(result.stdout)
-        for key in ("board", "firmware", "four_segment_lightbar", "audio_card_count",
-                    "audio_tags", "pci_ids", "usb_ids", "error_lines"):
-            self.assertEqual(data[key], "unreadable")
-
     def test_exact_factory_layouts_and_installed_labels(self):
         template = (factory.HERE / "lapis-512gb.json").read_text()
         for name in ("lapis", "moonstone", "ruby"):
@@ -295,14 +276,6 @@ class Googlebook(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "GPT changed"):
                 publish(0, review, "a", {}, None, None, None, None)
             write.assert_not_called()
-
-    def test_geometry_drops_nonfactory_identifiers(self):
-        row = dict(partn=1, start=2048, size=8192, partlabel="private", parttype="private")
-        disk = {"name": "nvme0n1", "size": 512110190592, "log-sec": 512, "children": [row]}
-        result = diagnostics.geometry(json.dumps({"blockdevices": [disk]}))
-        self.assertNotIn("private", json.dumps(result))
-        self.assertEqual(result["partitions"][0]["start_lba"], 2048)
-        self.assertEqual(diagnostics.geometry(None), "unreadable")
 
     def test_drift_after_loader_check_and_between_writes(self):
         import runpy

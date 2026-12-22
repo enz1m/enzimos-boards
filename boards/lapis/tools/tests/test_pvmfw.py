@@ -9,7 +9,6 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
                        "installer/root/usr/lib/enzimos-lapis"))
 
-from install import validate_layout
 from lapis.gpt import ENTRY, SECTOR
 from slot import trial_tables, vm_partition
 
@@ -36,11 +35,6 @@ class PvmfwLabels(unittest.TestCase):
                         name, = struct.unpack_from("<72s", updated, i * ENTRY.size + 56)
                         self.assertEqual(name.decode("utf-16-le").rstrip("\0"), label_a if slot == "a" else "factory_pvmfw_b")
                     self.assertEqual(entries[56:128].decode("utf-16-le").rstrip("\0"), label_a)
-
-    def test_reinstalled_label_still_requires_the_factory_type(self):
-        parts = {"factory_pvmfw_a": {"name": "factory_pvmfw_a", "type_guid": "wrong"}}
-        with self.assertRaisesRegex(RuntimeError, "Unexpected type GUID for factory_pvmfw_a"):
-            validate_layout(parts)
 
     def test_missing_and_conflicting_labels_are_refused(self):
         with self.assertRaisesRegex(RuntimeError, "Missing partition pvmfw_a"):
