@@ -20,7 +20,7 @@ boot slots. It needs the Googlebook raw USB image listed on the
 5. Connect the drive and choose **Boot from external drive** at the developer
    startup screen. Choose **Erase Disk & Install** only when ready to erase
    all operating systems. There is no fallback slot. Set a disk passphrase and keep it available for
-   first boot.
+   first boot. Write down the recovery key as well.
 6. Remove the installer USB after completion. Boot from internal disk,
    unlock the disk and sign in locally so the first boot slot can be confirmed.
 
@@ -32,7 +32,8 @@ recovery erases the enzimOS installation.
 
 External boot, encrypted installation, the desktop and Wi-Fi have run on
 the target board. The available sleep mode is s2idle. S3 and hibernation are
-unsupported. Keep the disk passphrase for unlock. TPM-only unlock and
+unsupported. Keep the disk passphrase for unlock. At the start screen, Tab switches to
+the recovery key, which opens the disk too. TPM-only unlock and
 fingerprint sign-in are unavailable in this draft. Camera, full audio
 coverage, light bar integration and wake reliability still need qualification
 on the release candidate.

@@ -241,11 +241,25 @@ def keyboard_config(entry):
             + "EndSection\n")
 
 
+def install_recovery_key(device, passphrase, recovery):
+    """Put the recovery key in slot 1, marked as the other installer and the unlock prompts know it."""
+    with os.fdopen(os.memfd_create("enzimos-recovery-key"), "wb") as key:
+        key.write(recovery)
+        key.flush()
+        run(["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", "-", "--new-keyfile", f"/proc/self/fd/{key.fileno()}",
+             "--new-key-slot", "1", "--pbkdf", "argon2id", "--pbkdf-memory", "524288", "--iter-time", "2000", device],
+            input=passphrase, pass_fds=(key.fileno(),))
+    token = {"type": "systemd-recovery", "keyslots": ["1"], "enzimos-key": "6x4"}
+    run(["cryptsetup", "token", "import", "--json-file", "-", device], input=json.dumps(token).encode())
+    run(["cryptsetup", "open", "--type", "luks2", "--test-passphrase", "--key-slot", "1", "--key-file", "-", device],
+        input=recovery)
+
+
 def answers():
     fields = {
         "PARTITION_MODE", "PARTITION_PLAN", "DISK", "DISK_SEQUENCE", "ERASE_CONFIRM",
         "HOSTNAME", "USER", "FULLNAME", "ENCRYPT", "VERIFY_MEDIA", "TIMEZONE", "LOCALE",
-        "KEYMAP", "XKB_LAYOUT", "FINISH", "PASSWORD", "PASSPHRASE",
+        "KEYMAP", "XKB_LAYOUT", "FINISH", "PASSWORD", "PASSPHRASE", "RECOVERY_KEY",
     }
     raw = sys.stdin.buffer.read(8193)
     require(0 < len(raw) <= 8192 and raw.endswith(b"\n"), "Invalid installer answers length")
@@ -288,6 +302,8 @@ def answers():
     require(":" not in settings["FULLNAME"], "ENZIMOS_FULLNAME cannot contain a colon")
     require(0 < len(settings["PASSWORD"].encode()) <= 511, "Invalid ENZIMOS_PASSWORD length")
     require(0 < len(settings["PASSPHRASE"].encode()) <= 1000, "Invalid ENZIMOS_PASSPHRASE length")
+    require(re.fullmatch(r"[A-HJKMNP-UW-Z34679]{4}(?:-[A-HJKMNP-UW-Z34679]{4}){5}", settings["RECOVERY_KEY"]) and
+            settings["RECOVERY_KEY"] != settings["PASSPHRASE"], "Invalid ENZIMOS_RECOVERY_KEY")
     require((Path("/usr/share/zoneinfo") / settings["TIMEZONE"]).is_file(), "Unknown ENZIMOS_TIMEZONE")
     return settings
 
@@ -773,6 +789,8 @@ def install():
             run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--uuid", luks,
                  "--label", "enzimOS", "--pbkdf", "argon2id", "--pbkdf-memory", "524288",
                  "--iter-time", "2000", "--key-file", "-", userdata], input=secret)
+            check_storage(fd, target, userdata)
+            install_recovery_key(userdata, secret, settings.pop("RECOVERY_KEY").encode())
             check_storage(fd, target, userdata)
             run(["cryptsetup", "open", "--key-file", "-", userdata, MAPPER], input=secret)
             del secret

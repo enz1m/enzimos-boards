@@ -1,0 +1,8 @@
+#!/bin/bash
+build() {
+    # Only the start screen asks again after three wrong answers. The running system must not.
+    local again="$BUILDROOT/usr/lib/systemd/system/systemd-cryptsetup@.service.d"
+    install -d -m755 "$again"
+    printf '[Service]\nRestart=on-failure\nRestartMode=direct\n' > "$again/10-enzimos-ask-again.conf"
+}
+help() { echo 'Ask for the disk until it opens.'; }
