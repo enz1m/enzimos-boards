@@ -32,8 +32,8 @@ HERE = Path(__file__).parent
 STATE = Path("/run/enzimos-lapis")
 MEDIA = Path("/run/enzimos-live/media/enzimos")
 LOWER = Path("/run/enzimos-live/lower")
-KERNEL = "7.3.9-arch1-1"
-KERNEL_HASH = "39a4c5b07638dd350a45afdf6745d7fda740d0f9b5ef0e264f116152de82698c"
+KERNEL = "7.3.10-arch1-1"
+KERNEL_HASH = "382aa510d8a2ee34e8645653db8ead5ea6b640a5775473e9a7ad7be10b7d3e56"
 SYSTEM_HASH = "079219e4ff36534779a4e5d6bf524d622b2a4a61fa649fe26bfed0ee6b6214a4"
 OFFLINE_METADATA = {
     "flatpak/apps.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
