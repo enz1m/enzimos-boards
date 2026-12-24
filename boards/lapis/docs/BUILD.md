@@ -23,7 +23,7 @@ installer payload pins together and requalifying the build.
 
 For an installer image, check out
 [`enzimos-installer-ui`](https://github.com/enz1m/enzimos-installer-ui) at
-`df0f8fc`, run
+`4aec675`, run
 `git apply --unidiff-zero /path/to/board/installer/patches/installer-lapis.patch`
 and build `cargo build --release --locked -j2`. Set `LAPIS_INSTALLER_UI` to
 the resulting binary's absolute path. The overlay supplies board disk
