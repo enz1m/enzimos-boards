@@ -69,6 +69,25 @@ SUBVOLUMES = {
     "enzimos-authority": "/etc/pacman.d/gnupg",
     "enzimos-swap": "/swap",
 }
+# Data every system copy shares: an update's new copy has only the root.
+DATA_SUBVOLUMES = {
+    "enzimos-var-tmp": "/var/tmp",
+    "enzimos-var-cache": "/var/cache",
+    "enzimos-var-log": "/var/log",
+    "enzimos-vm-images": "/var/lib/libvirt/images",
+    "enzimos-machines": "/var/lib/machines",
+    "enzimos-docker": "/var/lib/docker",
+    "enzimos-containers": "/var/lib/containers",
+}
+SUBVOLUME_MODES = {
+    "enzimos-control": 0o700,
+    "enzimos-authority": 0o700,
+    "enzimos-vm-images": 0o711,
+    "enzimos-machines": 0o700,
+    "enzimos-docker": 0o710,
+    "enzimos-containers": 0o700,
+}
+SHARED_FLATPAK = "/var/lib/enzimos-control/flatpak-system"
 BOOT_PACKAGES = (
     "linux", "linux-lts", "linux-firmware*", "intel-ucode", "amd-ucode",
     "mkinitcpio*", "cryptsetup", "device-mapper", "systemd*", "kmod", "glibc",
@@ -385,19 +404,36 @@ def mount(cleanup, root, source, *args):
     cleanup.callback(run, ["umount", root])
 
 
+def mount_options(name):
+    limits = ",nodev,nosuid" if name in ("enzimos-var-tmp", "enzimos-vm-images") else ""
+    return f"subvol={name},compress=zstd:1,noatime{limits}"
+
+
+def filesystem_table(filesystem):
+    rows = "".join(f"UUID={filesystem} {dest} btrfs {mount_options(name)} 0 0\n"
+                   for name, dest in {**SUBVOLUMES, **DATA_SUBVOLUMES}.items())
+    # The policy accepts only this exact Flatpak line.
+    return (rows + f"{SHARED_FLATPAK} /var/lib/flatpak none "
+            "bind,x-systemd.requires-mounts-for=/var/lib/enzimos-control 0 0\n"
+            "/swap/swapfile none swap defaults 0 0\n")
+
+
 def populate(cleanup, root, mapped, filesystem, luks, settings, model):
     line("installing the offline package set")
     run(["mount", "-t", "btrfs", "-o", "subvolid=5", mapped, root])
     try:
-        for name in SUBVOLUMES:
+        for name in (*SUBVOLUMES, *DATA_SUBVOLUMES):
             run(["btrfs", "subvolume", "create", root / name])
-            if name in ("enzimos-control", "enzimos-authority"):
-                (root / name).chmod(0o700)
+            if name in SUBVOLUME_MODES:
+                (root / name).chmod(SUBVOLUME_MODES[name])
     finally:
         run(["umount", root])
-    for name, relative in SUBVOLUMES.items():
+    for name, relative in {**SUBVOLUMES, **DATA_SUBVOLUMES}.items():
         dest = root / relative.lstrip("/")
-        mount(cleanup, dest, mapped, "-t", "btrfs", "-o", f"subvol={name},compress=zstd:1,noatime")
+        mount(cleanup, dest, mapped, "-t", "btrfs", "-o", mount_options(name))
+    flatpak = root / SHARED_FLATPAK.lstrip("/")
+    mkdir_parents(flatpak)
+    mount(cleanup, root / "var/lib/flatpak", flatpak, "--bind")
     run(["rsync", "-aHAX", "--numeric-ids", "--one-file-system", f"{LOWER}/", f"{root}/"])
     for directory in ("var/lib/enzimos-control", "etc/pacman.d/gnupg"):
         (root / directory).chmod(0o700)
@@ -441,15 +477,14 @@ def configure_target(root, filesystem, luks, settings, model):
     (root / "usr/lib/enzimos-lapis/boot-package-hold.sh").chmod(0o755)
     (root / "usr/lib/enzimos-lapis/check-first-boot.sh").chmod(0o755)
     (root / "usr/lib/systemd/system-sleep/enzimos-lapis").chmod(0o755)
-    fstab = "".join(f"UUID={filesystem} {dest} btrfs subvol={name},compress=zstd:1,noatime 0 0\n"
-                    for name, dest in SUBVOLUMES.items())
-    put(root, "etc/fstab", fstab + "/swap/swapfile none swap defaults 0 0\n")
+    put(root, "etc/fstab", filesystem_table(filesystem))
     put(root, "etc/enzimos/storage.json", json.dumps({
         "filesystem_uuid": filesystem,
         "root_subvol": "enzimos-root",
         "home_subvol": "enzimos-home",
         "authority_subvol": "enzimos-authority",
         "control_subvol": "enzimos-control",
+        "data_subvols": {dest: name for name, dest in DATA_SUBVOLUMES.items()},
     }) + "\n")
     # PAM carries these settings into the user's compositor as well as the greeter.
     environment = root / "etc/environment"

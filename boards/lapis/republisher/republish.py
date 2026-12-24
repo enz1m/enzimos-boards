@@ -232,6 +232,25 @@ def preflight():
         print(json.dumps({"status": "ready"}))
 
 
+def keep_update_log():
+    """Move the update's Pacman log, written below the shared log folder, into that folder."""
+    if not os.path.ismount("/var/log"):
+        return
+    view = Path(tempfile.mkdtemp(dir="/run"))
+    try:
+        output(["mount", "--bind", "/", view])
+        try:
+            written = view / "var/log/pacman.log"
+            if written.is_file():
+                with open("/var/log/pacman.log", "ab") as shared:
+                    shared.write(written.read_bytes())
+                written.unlink()
+        finally:
+            output(["umount", view])
+    finally:
+        view.rmdir()
+
+
 def confirm_generation():
     if not PENDING.exists() or (PHASE.is_file() and PHASE.read_text().strip() == "confirmed"):
         return
@@ -250,6 +269,10 @@ def confirm_generation():
         require(read_json(PENDING) == pending, "Pending trial changed during confirmation")
         confirm(fd, size, selected, pending["layout"], pending["images"])
         atomic(PHASE, "confirmed\n")
+    try:
+        keep_update_log()
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"The update's Pacman log stays in the system copy: {error}", file=sys.stderr)
 
 
 def main():
