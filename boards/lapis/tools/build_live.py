@@ -298,6 +298,12 @@ def main():
         source = work / "verified-runtime"
         delta["packages"] = package_gate.extract(args.lapis_update_runtime, args.archive_keyring,
                                                   source, update_runtime.BINARIES)
+        # The installed system refuses to start its service when it doesn't know a storage entry.
+        from install import DATA_SUBVOLUMES
+        for name in ("enzimos-system-backend", "enzimos-policy"):
+            program = (source / name).read_bytes()
+            require(all(path.encode() in program for path in DATA_SUBVOLUMES.values()),
+                    f"{name} is older than the installer's storage layout")
         update_bundle = (source, {name: sha256(source / name) for name in delta["paths"]}, delta)
     require(not installer_ui or args.fingerprint_drivers, "Installation media requires signed fingerprint packages")
     drivers = []

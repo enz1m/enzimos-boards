@@ -77,6 +77,7 @@ DATA_SUBVOLUMES = {
     "enzimos-vm-images": "/var/lib/libvirt/images",
     "enzimos-machines": "/var/lib/machines",
     "enzimos-docker": "/var/lib/docker",
+    "enzimos-containerd": "/var/lib/containerd",
     "enzimos-containers": "/var/lib/containers",
 }
 SUBVOLUME_MODES = {
@@ -85,6 +86,7 @@ SUBVOLUME_MODES = {
     "enzimos-vm-images": 0o711,
     "enzimos-machines": 0o700,
     "enzimos-docker": 0o710,
+    "enzimos-containerd": 0o700,
     "enzimos-containers": 0o700,
 }
 SHARED_FLATPAK = "/var/lib/enzimos-control/flatpak-system"
