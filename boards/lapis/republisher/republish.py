@@ -252,19 +252,20 @@ def keep_update_log():
 
 
 def confirm_generation():
+    """Return whether this boot has nothing left to confirm."""
     if not PENDING.exists() or (PHASE.is_file() and PHASE.read_text().strip() == "confirmed"):
-        return
+        return True
     selected, generation = running_slot()
     pending = read_json(PENDING)
     if pending.get("diagnostic") or generation != pending["generation"] or selected != pending["slot"]:
-        return
+        return True
     require(mount_value("/", "FSROOT") == "/" + pending["root"] and
             output(["btrfs", "inspect-internal", "rootid", "/"]) == pending["root_id"] and
             os.uname().release == pending["kernel_release"], "Running root or kernel differs from the trial")
     from importlib import import_module
 
     if not import_module("confirm-slot").desktop_ready():
-        return
+        return False
     with locked_disk() as (fd, size, _):
         require(read_json(PENDING) == pending, "Pending trial changed during confirmation")
         confirm(fd, size, selected, pending["layout"], pending["images"])
@@ -273,6 +274,7 @@ def confirm_generation():
         keep_update_log()
     except (OSError, subprocess.SubprocessError) as error:
         print(f"The update's Pacman log stays in the system copy: {error}", file=sys.stderr)
+    return True
 
 
 def main():
@@ -290,7 +292,9 @@ def main():
     require(os.geteuid() == 0, "Lapis boot publication requires root")
     os.umask(0o077)
     if args.command == "confirm":
-        confirm_generation()
+        if confirm_generation():
+            # A new update needs a restart, which starts the timer again.
+            subprocess.run(["systemctl", "stop", "--no-block", "enzimos-lapis-confirm-update.timer"], check=True)
     elif args.command == "status":
         status()
     elif args.command == "preflight":

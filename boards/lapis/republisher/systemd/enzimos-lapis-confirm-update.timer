@@ -1,5 +1,6 @@
 [Unit]
 Description=Check the booted lapis update slot
+ConditionPathExists=/var/lib/enzimos-control/lapis/update-pending.json
 
 [Timer]
 OnBootSec=15s
