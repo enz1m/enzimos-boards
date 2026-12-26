@@ -686,7 +686,8 @@ def prepare_boot(root, target, luks, baseline, scratch):
     require(initrd.stat().st_size <= 31 * 1024**2, "Initramfs exceeds the factory vendor_boot budget")
     cmdline = (
         f"enzimos.googlebook={target.model} enzimos.lapis-slot-{target.trial}={luks} root=/dev/mapper/{MAPPER} rootfstype=btrfs "
-        "rootflags=subvol=enzimos-root rw rd.systemd.gpt_auto=no systemd.gpt_auto=no "
+        "rootflags=subvol=enzimos-root rw lsm=landlock,lockdown,yama,integrity,apparmor,bpf "
+        "rd.systemd.gpt_auto=no systemd.gpt_auto=no "
         "modprobe.blacklist=xe,snd_sof_pci_intel_ptl snd_intel_dspcfg.dsp_driver=3 "
         "snd_intel_sdw_acpi.sdw_link_mask=0xF mem_sleep_default=s2idle console=tty0 panic=30 "
         "quiet splash plymouth.ignore-serial-consoles loglevel=2 rd.systemd.show_status=error "
