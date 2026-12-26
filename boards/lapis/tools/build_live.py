@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT_HEAD = "6171ccbefdb3de800a04c323b52758677ba041c1"
 ISO_HASH = "d2743b1fd97c1b4fcdb7d870a8d9b44df01694d442dbe8c182b6964bcc123794"
 BASE_RECEIPT_HASH = "328265ecc610d7f402720438dfcdd3e434b1c0d05c962750f779e7da7168e206"
-KERNEL_HASH = "382aa510d8a2ee34e8645653db8ead5ea6b640a5775473e9a7ad7be10b7d3e56"
+KERNEL_HASH = "9a11541559fae300004c654b53be8e4ce95555870b36f5068267eb94cad45d19"
 CMDLINE = (
     "rd.systemd.gpt_auto=no systemd.gpt_auto=no "
     "rd.systemd.wants=enzimos-live-root.service systemd.firstboot=no "
