@@ -67,6 +67,21 @@ class BuildTests(unittest.TestCase):
         self.assertIn("depend = enzimos-native-runtime=0.2.1-59.1", lines)
         self.assertIn("depend = enzimos-desktop-runtime=0.1.0-60.1", lines)
 
+    def test_refuses_programs_with_another_data_folder_list(self):
+        with TemporaryDirectory() as work:
+            tree = Path(work)
+            files = build.FILES[build.RUST].values()
+            for path in files:
+                (tree / path).parent.mkdir(parents=True, exist_ok=True)
+                (tree / path).write_bytes(build.FOLDERS)
+            policy = tree / build.FILES[build.RUST]["enzimos-policy"]
+            with self.assertRaisesRegex(ValueError, "do not know"):
+                build.check_folders(tree, files)
+            policy.write_text(" ".join(build.installed_folders()))
+            build.check_folders(tree, files)
+            with self.assertRaisesRegex(ValueError, "enzimos-backup-worker is not"):
+                build.check_folders(tree, [p for p in files if "worker" not in p])
+
     def test_refuses_an_unexpected_source(self):
         with self.assertRaisesRegex(ValueError, "unexpected version"):
             build.rewrite("pkgver = 0.1.0-59\n", build.DESKTOP, "0.1.0-60", self.versions)

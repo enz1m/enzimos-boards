@@ -8,6 +8,7 @@ version with a board release suffix, so the board repository can follow every sh
 runtime release.
 """
 import argparse
+import ast
 import hashlib
 import importlib.util
 import json
@@ -35,13 +36,17 @@ FILES = {
     RUST: {
         "enzimos-system-backend": "usr/lib/enzimos-backend/enzimos-system-backend",
         **{name: f"usr/lib/enzimos-native/{name}" for name in
-           ("enzimos-policy", "enzimos-live-gate", "enzimos-rolling-transaction")},
+           ("enzimos-policy", "enzimos-live-gate", "enzimos-rolling-transaction",
+            "enzimos-media-rescue-init", "enzimos-recovery-run-init")},
+        "enzimos-backup-worker": "usr/lib/enzimos-backend/enzimos-backup-worker",
     },
     POLICY: {},
     BACKEND: {},
 }
 ARCH = {DESKTOP: "x86_64", RUST: "x86_64", POLICY: "any", BACKEND: "any"}
 CAPABILITY = "enzimos-lapis-runtime-abi=1"
+# In every program that reads the installed data folders.
+FOLDERS = b"data subvolume mount point"
 
 
 def run(*cmd, **kwargs):
@@ -92,6 +97,28 @@ def rewrite(body, package, old, versions):
     return "\n".join(out) + "\n"
 
 
+def installed_folders():
+    """The data folders that the board installer sets up."""
+    source = (HERE.parent / "installer/root/usr/lib/enzimos-lapis/install.py").read_text()
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "DATA_SUBVOLUMES":
+            return list(ast.literal_eval(node.value).values())
+    raise ValueError("The board installer has no data folder list")
+
+
+def check_folders(tree, replaced):
+    """Programs that read the installed data folders must all come from the board source
+    and know every folder that the board installer sets up."""
+    for path in sorted(tree.rglob("*")):
+        if path.is_file() and not path.is_symlink() and FOLDERS in path.read_bytes() \
+                and str(path.relative_to(tree)) not in replaced:
+            raise ValueError(f"{path.name} is not a board program but reads the data folders")
+    policy = (tree / FILES[RUST]["enzimos-policy"]).read_bytes()
+    for folder in installed_folders():
+        if folder.encode() not in policy:
+            raise ValueError(f"The board programs do not know the data folder {folder}")
+
+
 def build(archive, out, package, versions, binaries):
     old, new = versions[package]
     candidate = out / f"{package}-{new}-{ARCH[package]}.pkg.tar.zst"
@@ -117,6 +144,8 @@ def build(archive, out, package, versions, binaries):
             mode = target.stat().st_mode & 0o7777
             shutil.copyfile(replacement, target)
             target.chmod(mode)
+        if package == RUST:
+            check_folders(tree, FILES[package].values())
         if package == DESKTOP:
             compositors.configure(tree)
             spec = importlib.util.spec_from_file_location(
