@@ -30,13 +30,16 @@ recovery erases the enzimOS installation.
 
 ## Hardware status
 
-External boot, encrypted installation, the desktop and Wi-Fi have run on
-the target board. The available sleep mode is s2idle. S3 and hibernation are
-unsupported. Keep the disk passphrase for unlock. At the start screen, Tab switches to
-the recovery key, which opens the disk too. TPM-only unlock and
-fingerprint sign-in are unavailable in this draft. Camera, full audio
-coverage, light bar integration and wake reliability still need qualification
-on the release candidate.
+External boot, encrypted installation, the desktop, Wi-Fi, Bluetooth, audio,
+camera, fingerprint sign-in and the lid light bar work on the target board.
+The available sleep mode is s2idle. S3 and hibernation are unsupported.
+
+Type the disk passphrase at startup. At the start screen, Tab switches to
+the recovery key, which opens the disk too. Automatic disk unlock with the
+Titan security chip needs a kernel change and is unavailable with the stock kernel.
+
+Lenovo (`ruby`) and Acer (`moonstone`) use the same image and still need
+testing on real devices.
 
 ## Build and contribute
 
