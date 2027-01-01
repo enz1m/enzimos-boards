@@ -116,6 +116,8 @@ def install(source, root, put, chroot, before=None):
         for filename in filenames:
             shutil.copyfile(packages_dir / filename, stage_dir / filename)
             shutil.copyfile(packages_dir / (filename + ".sig"), stage_dir / (filename + ".sig"))
+        # The PC recovery publisher requires the PC native runtime. Lapis boots A/B slots.
+        chroot(root, "pacman", "-R", "--noconfirm", "enzimos-recovery-env")
         chroot(root, "pacman", "-U", "--noconfirm",
                *(f"/run/enzimos-lapis-runtime/{filename}" for filename in filenames))
     finally:
