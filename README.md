@@ -29,6 +29,10 @@ overlay, image builder and update policy with its board. Put Python tests in
 repository root and add a CI job for any board-specific prerequisites.
 Test installation, slot confirmation and rollback before distributing media.
 
+## Community
+
+Questions, ideas or something to show? Join the [enzimOS forum](https://forum.enzim.dev).
+
 ## Licence
 
 Original code uses the [MIT licence](LICENSE). Keep the
